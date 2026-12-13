@@ -469,7 +469,7 @@ impl fmt::Display for Instruction {
             Instruction::Call { target } => write!(f, "\tcall {target}"),
             Instruction::Label { name } => write!(f, "{name}:"),
             Instruction::Ret => write!(f, "\tret"),
-            Instruction::Comment(c) => write!(f, "; {c}"),
+            Instruction::Comment(c) => write!(f, "; {}", c.replace('\n', "\n; ")),
             Instruction::Lea { dst, src } => write!(f, "\tlea {dst}, {src}"),
             Instruction::Shl { dst, amount } => write!(f, "\tshl {dst}, {amount}"),
             Instruction::Or { dst, src } => write!(f, "\tor {dst}, {src}"),

@@ -31,7 +31,10 @@ pub fn parse(tokens: Tokens) -> Result<Program, ParseError> {
         imports.push(parse_import(&mut parser)?);
     }
 
-    let mut block = Block { children: vec![] };
+    let mut block = Block {
+        children: vec![],
+        has_value: false,
+    };
     while let Some(s) = parse_statement_or_expression(&mut parser)? {
         block.children.push(s);
     }

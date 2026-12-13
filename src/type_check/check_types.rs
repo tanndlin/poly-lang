@@ -94,6 +94,8 @@ pub fn check_types_expression_expecting<'s>(
             enum_name,
             variant_name,
         } => check_enum_variant(span, enum_name, variant_name, type_scope),
+        ExpressionKind::If(e) => e.check_types(type_scope),
+        ExpressionKind::Match(e) => e.check_types(type_scope),
     }?;
     expression.set_etype(t);
     Ok(expression.etype())

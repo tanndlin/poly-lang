@@ -53,6 +53,10 @@ pub enum TypeCheckErrorKind {
     NotDerefable(Type),
     NotIndexable(Type),
     SignedIntoUnsigned(Type),
+    BranchTypeMismatch {
+        expected: Box<Type>,
+        got: Box<Type>,
+    },
 }
 
 impl TypeCheckErrorKind {
@@ -148,6 +152,10 @@ impl fmt::Display for TypeCheckErrorKind {
             Self::SignedIntoUnsigned(t) => {
                 write!(f, "Cannot coerce signed int into unsigned int ({t})")
             }
+            Self::BranchTypeMismatch { expected, got } => write!(
+                f,
+                "Branches have mismatched types: expected ({expected}), got ({got})"
+            ),
         }
     }
 }

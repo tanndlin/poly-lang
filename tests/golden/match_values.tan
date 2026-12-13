@@ -1,0 +1,73 @@
+enum Color {
+    Red,
+    Green,
+    Blue,
+}
+
+def color_code(c: Color): char {
+    let code = match c {
+        Color::Red => { 'R' }
+        Color::Green => { 'G' }
+        Color::Blue => { 'B' }
+    };
+    return code;
+}
+
+printf("%c %c %c\n", color_code(Color::Red), color_code(Color::Green), color_code(Color::Blue));
+
+def describe(n: i32): i32 {
+    return match n {
+        1 => { 10 }
+        2 => { 20 }
+        _ => { 99 }
+    };
+}
+
+printf("%d %d %d\n", describe(1), describe(2), describe(5));
+
+for i in 0..4 {
+    let word = match i {
+        0 => { "zero" }
+        1 => { "one" }
+        _ => { "many" }
+    };
+    printf("%s\n", word);
+}
+
+let n = 3;
+let computed = match n {
+    3 => {
+        let a = n * 2;
+        let b = a + 1;
+        b * b
+    }
+    _ => { 0 }
+};
+printf("%d\n", computed);
+
+let nested = match n {
+    3 => {
+        if n > 2 { 1 } else { 2 }
+    }
+    _ => { 3 }
+};
+printf("%d\n", nested);
+
+let shade = Color::Green;
+let warmth = match shade {
+    Color::Red => { 1 }
+    _ => {
+        match n {
+            3 => { 2 }
+            _ => { 3 }
+        }
+    }
+};
+printf("%d\n", warmth);
+
+let count = 0;
+match n {
+    3 => { count = count + 1; }
+    _ => { count = count + 100; }
+};
+printf("%d\n", count);

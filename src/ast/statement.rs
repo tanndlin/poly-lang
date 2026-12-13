@@ -2,8 +2,7 @@ use std::rc::Rc;
 
 use crate::ast::{
     Assignment, BreakStatement, Child, ContinueStatement, Declaration, EnumDefinition,
-    ExternDeclaration, ForLoop, FunctionDefinition, IfStatement, MatchStatement, ReturnStatement,
-    StructDefinition, WhileLoop,
+    ExternDeclaration, ForLoop, FunctionDefinition, ReturnStatement, StructDefinition, WhileLoop,
 };
 use derive_more::{Display, From};
 
@@ -16,8 +15,6 @@ pub enum Statement {
     ExternDeclaration(Rc<ExternDeclaration>),
     StructDefinition(Rc<StructDefinition>),
     EnumDefinition(Rc<EnumDefinition>),
-    MatchStatement(MatchStatement),
-    IfStatement(IfStatement),
     Return(ReturnStatement),
     WhileLoop(WhileLoop),
     Break(BreakStatement),
@@ -25,12 +22,11 @@ pub enum Statement {
 }
 
 impl Statement {
-    // Block statements (while, if, def) are not terminated by a semicolon
+    // Block statements (while, def) are not terminated by a semicolon
     pub fn requires_semicolon(&self) -> bool {
         !matches!(
             self,
             Statement::ForLoop(_)
-                | Statement::IfStatement(_)
                 | Statement::WhileLoop(_)
                 | Statement::FunctionDefinition(_)
                 | Statement::StructDefinition(_)
@@ -51,29 +47,6 @@ impl Statement {
             ],
             Statement::WhileLoop(WhileLoop { condition, block }) => {
                 vec![Child::Expression(condition), Child::Block(block)]
-            }
-            Statement::IfStatement(IfStatement {
-                condition,
-                block,
-                else_block,
-            }) => {
-                let mut children = vec![Child::Expression(condition), Child::Block(block)];
-                children.extend(else_block.as_ref().map(Child::Block));
-                children
-            }
-            Statement::MatchStatement(MatchStatement {
-                lhs,
-                cases,
-                default,
-                ..
-            }) => {
-                let mut children = vec![Child::Expression(lhs)];
-                for case in cases {
-                    children.push(Child::Expression(&case.rhs));
-                    children.push(Child::Block(&case.block));
-                }
-                children.extend(default.as_ref().map(Child::Block));
-                children
             }
             Statement::Return(ReturnStatement { expr, .. }) => {
                 expr.iter().map(Child::Expression).collect()

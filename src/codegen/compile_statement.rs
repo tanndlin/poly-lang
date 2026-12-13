@@ -31,8 +31,6 @@ impl Statement {
             | Statement::FunctionDefinition(_)
             | Statement::StructDefinition(_)
             | Statement::EnumDefinition(_) => Ok(vec![]),
-            Statement::MatchStatement(s) => s.compile(codegen),
-            Statement::IfStatement(s) => s.compile(codegen),
             Statement::Return(s) => s.compile(codegen),
             Statement::WhileLoop(s) => s.compile(codegen),
             Statement::Break(s) => s.compile(codegen),
@@ -509,7 +507,11 @@ fn to_rsp_frame(instructions: Vec<Instruction>) -> (Vec<Instruction>, u32) {
 }
 
 impl IfStatement {
-    pub fn compile(&self, codegen: &mut Codegen) -> Result<Vec<Instruction>, CodegenError> {
+    pub fn compile(
+        &self,
+        codegen: &mut Codegen,
+        dst: Option<Address>,
+    ) -> Result<Vec<Instruction>, CodegenError> {
         let id = codegen.get_unique_id();
         let else_label = format!("else{id}");
         let end_label = format!("endif{id}");
@@ -523,12 +525,12 @@ impl IfStatement {
         instructions.extend(compile_jump_unless(&self.condition, false_target, codegen)?);
 
         instructions.push(Instruction::comment("then"));
-        instructions.extend(self.block.compile(codegen)?);
+        instructions.extend(self.block.compile_into(codegen, dst)?);
 
         if let Some(else_block) = &self.else_block {
             instructions.push(Instruction::jmp(end_label.clone()));
             instructions.push(Instruction::label(else_label));
-            instructions.extend(else_block.compile(codegen)?);
+            instructions.extend(else_block.compile_into(codegen, dst)?);
         }
 
         instructions.push(Instruction::label(end_label));
@@ -537,7 +539,11 @@ impl IfStatement {
 }
 
 impl MatchStatement {
-    pub fn compile(&self, codegen: &mut Codegen) -> Result<Vec<Instruction>, CodegenError> {
+    pub fn compile(
+        &self,
+        codegen: &mut Codegen,
+        dst: Option<Address>,
+    ) -> Result<Vec<Instruction>, CodegenError> {
         let end_label = format!("endmatch{}", codegen.get_unique_id());
         let case_labels: Vec<String> = self
             .cases
@@ -558,7 +564,7 @@ impl MatchStatement {
 
         if let Some(default) = &self.default {
             instructions.push(Instruction::comment("Case: _".to_string()));
-            instructions.extend(default.compile(codegen)?);
+            instructions.extend(default.compile_into(codegen, dst)?);
         }
         if !self.cases.is_empty() {
             instructions.push(Instruction::jmp(end_label.clone()));
@@ -567,7 +573,7 @@ impl MatchStatement {
         for (i, (case, label)) in self.cases.iter().zip(&case_labels).enumerate() {
             instructions.push(Instruction::label(label.clone()));
             instructions.push(Instruction::comment(format!("Case: {}", case.rhs)));
-            instructions.extend(case.block.compile(codegen)?);
+            instructions.extend(case.block.compile_into(codegen, dst)?);
             if i + 1 < self.cases.len() {
                 instructions.push(Instruction::jmp(end_label.clone()));
             }
@@ -710,7 +716,7 @@ impl ContinueStatement {
 #[cfg(test)]
 mod test {
     use crate::{
-        ast::{Statement, StatementOrExpression},
+        ast::{ExpressionKind, StatementOrExpression},
         codegen::{Codegen, CodegenError, CodegenErrorKind},
         lex::lex,
         parse::parse,
@@ -721,17 +727,17 @@ mod test {
     fn match_errors_instead_of_borrowing_when_out_of_registers() {
         let mut program = parse(lex("match 1 { 1 => 2; _ => 3; };", 0).unwrap()).unwrap();
         check_types(&mut program).unwrap();
-        let StatementOrExpression::Statement(statement) = &program.block.children[0] else {
-            panic!("expected a statement");
+        let StatementOrExpression::Expression(expression) = &program.block.children[0] else {
+            panic!("expected an expression");
         };
-        let Statement::MatchStatement(m) = statement.as_ref() else {
-            panic!("expected a match statement");
+        let ExpressionKind::Match(m) = &expression.kind else {
+            panic!("expected a match expression");
         };
 
         let mut codegen = Codegen::default();
         while codegen.lease_register().is_ok() {}
 
-        let result = m.compile(&mut codegen);
+        let result = m.compile(&mut codegen, None);
         assert!(
             matches!(
                 result,

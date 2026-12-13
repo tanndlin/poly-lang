@@ -7,7 +7,7 @@ use crate::{
     lex::LexerAtomType,
     parse::{
         ParseError, ParseErrorKind, Parser, expected, expected_at,
-        parse_statement::{parse_concrete_generics, parse_type},
+        parse_statement::{parse_block_expression, parse_concrete_generics, parse_type},
     },
     types::{Span, Token},
 };
@@ -76,6 +76,10 @@ fn parse_expression_at_depth(
     min_bp: u8,
     allow_struct: bool,
 ) -> Result<Expression, ParseError> {
+    if let Some(expression) = parse_block_expression(tokens)? {
+        return Ok(expression);
+    }
+
     let token = tokens.next_or_eof("expression")?;
 
     let mut lhs = match token.token_type {

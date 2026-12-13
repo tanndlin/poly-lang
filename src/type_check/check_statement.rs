@@ -13,22 +13,35 @@ use crate::{
         check_types_expression, check_types_expression_expecting, expect_type, narrow_expression,
         unify,
     },
-    types::IntType,
+    types::{IntType, Span},
 };
 
 impl Block {
-    pub fn check_types(&mut self, type_scope: &mut TypeScope) -> Result<(), TypeCheckError> {
+    pub fn check_types(&mut self, type_scope: &mut TypeScope) -> Result<Type, TypeCheckError> {
         type_scope.push();
         let result = self.declare(type_scope).and_then(|()| {
-            self.children.iter_mut().try_for_each(|child| match child {
-                StatementOrExpression::Statement(statement) => match statement.as_mut() {
-                    Statement::StructDefinition(_)
-                    | Statement::EnumDefinition(_)
-                    | Statement::ExternDeclaration(_) => Ok(()),
-                    Statement::FunctionDefinition(s) => check_function_body(s, type_scope),
-                    _ => child.check_types(type_scope),
-                },
-                StatementOrExpression::Expression(_) => child.check_types(type_scope),
+            let mut block_type = Type::Unit;
+            for child in &mut self.children {
+                block_type = match child {
+                    StatementOrExpression::Statement(statement) => {
+                        match statement.as_mut() {
+                            Statement::StructDefinition(_)
+                            | Statement::EnumDefinition(_)
+                            | Statement::ExternDeclaration(_) => {}
+                            Statement::FunctionDefinition(s) => check_function_body(s, type_scope)?,
+                            s => s.check_types(type_scope)?,
+                        }
+                        Type::Unit
+                    }
+                    StatementOrExpression::Expression(expression) => {
+                        check_types_expression(expression, type_scope)?.clone()
+                    }
+                };
+            }
+            Ok(if self.has_value {
+                block_type
+            } else {
+                Type::Unit
             })
         });
         type_scope.pop();
@@ -74,16 +87,17 @@ impl Block {
 
     pub fn always_returns(&self) -> bool {
         self.children.iter().any(|child| match child {
-            StatementOrExpression::Statement(statement) => match statement.as_ref() {
-                Statement::Return(_) => true,
-                Statement::IfStatement(IfStatement {
-                    block,
-                    else_block: Some(else_block),
-                    ..
-                }) => block.always_returns() && else_block.always_returns(),
+            StatementOrExpression::Statement(statement) => {
+                matches!(**statement, Statement::Return(_))
+            }
+            StatementOrExpression::Expression(e) => match &e.kind {
+                ExpressionKind::If(i) => {
+                    i.block.always_returns()
+                        && i.else_block.as_ref().is_some_and(Block::always_returns)
+                }
+                ExpressionKind::Match(m) => m.cases.iter().all(|c| c.block.always_returns()),
                 _ => false,
             },
-            StatementOrExpression::Expression(_) => false,
         })
     }
 }
@@ -176,8 +190,6 @@ impl Statement {
                 s.declare(type_scope)?;
                 check_struct(s, type_scope)
             }
-            Self::IfStatement(s) => s.check_types(type_scope),
-            Self::MatchStatement(s) => s.check_types(type_scope),
             Self::Return(s) => s.check_types(type_scope),
             Self::WhileLoop(s) => s.check_types(type_scope),
             Self::EnumDefinition(s) => s.check_types(type_scope),
@@ -192,8 +204,6 @@ impl Statement {
             Self::FunctionDefinition(s) if s.signature.generics.is_empty() => {
                 Rc::make_mut(s).body.resolve_types(type_scope);
             }
-            Self::IfStatement(s) => s.resolve_types(type_scope),
-            Self::MatchStatement(s) => s.resolve_types(type_scope),
             Self::WhileLoop(s) => s.resolve_types(type_scope),
             Self::Return(s) => s.resolve_types(type_scope),
             Self::Assignment(s) => s.resolve_types(type_scope),
@@ -284,7 +294,7 @@ impl ForLoop {
         type_scope.push();
         self.binding = Some(type_scope.insert(self.ident.clone(), start));
         type_scope.narrow(&self.ident, unified);
-        let result = self.block.check_types(type_scope);
+        let result = self.block.check_types(type_scope).map(|_| ());
         type_scope.pop();
         result
     }
@@ -297,6 +307,19 @@ impl ForLoop {
         self.range.start.resolve_types(type_scope);
         self.range.end.resolve_types(type_scope);
     }
+}
+
+fn unify_branches(first: &Type, second: &Type, span: Span) -> Result<Type, TypeCheckError> {
+    unify(first, second)
+        .or_else(|| unify(second, first))
+        .cloned()
+        .ok_or_else(|| {
+            TypeCheckErrorKind::BranchTypeMismatch {
+                expected: Box::new(first.clone()),
+                got: Box::new(second.clone()),
+            }
+            .at(span)
+        })
 }
 
 fn declare_function(
@@ -429,13 +452,14 @@ impl StructDefinition {
 }
 
 impl IfStatement {
-    pub fn check_types(&mut self, type_scope: &mut TypeScope) -> Result<(), TypeCheckError> {
+    pub fn check_types(&mut self, type_scope: &mut TypeScope) -> Result<Type, TypeCheckError> {
         check_types_expression(&mut self.condition, type_scope)?;
-        self.block.check_types(type_scope)?;
-        if let Some(else_block) = &mut self.else_block {
-            else_block.check_types(type_scope)?;
-        }
-        Ok(())
+        let block_ret = self.block.check_types(type_scope)?;
+        let Some(else_block) = &mut self.else_block else {
+            return Ok(Type::Unit);
+        };
+        let else_ret = else_block.check_types(type_scope)?;
+        unify_branches(&block_ret, &else_ret, self.condition.span)
     }
 
     pub fn resolve_types(&mut self, type_scope: &TypeScope) {
@@ -448,17 +472,30 @@ impl IfStatement {
 }
 
 impl MatchStatement {
-    pub fn check_types(&mut self, type_scope: &mut TypeScope) -> Result<(), TypeCheckError> {
+    pub fn check_types(&mut self, type_scope: &mut TypeScope) -> Result<Type, TypeCheckError> {
         let expected = check_types_expression(&mut self.lhs, type_scope)?.clone();
+        let mut match_type = None;
         for case in &mut self.cases {
             let got = check_types_expression(&mut case.rhs, type_scope)?.clone();
             expect_type(&case.rhs, &expected, &got, type_scope)?;
-            case.block.check_types(type_scope)?;
+            let case_type = case.block.check_types(type_scope)?;
+            match_type = Some(match match_type {
+                Some(match_type) => unify_branches(&match_type, &case_type, case.rhs.span)?,
+                None => case_type,
+            });
         }
         if let Some(default) = &mut self.default {
-            return default.check_types(type_scope);
+            let default_type = default.check_types(type_scope)?;
+            return match match_type {
+                Some(match_type) => unify_branches(&match_type, &default_type, self.span),
+                None => Ok(default_type),
+            };
         }
-        self.check_exhaustive(&expected)
+        self.check_exhaustive(&expected)?;
+        Ok(match expected {
+            Type::Enum(_) => match_type.unwrap_or(Type::Unit),
+            _ => Type::Unit,
+        })
     }
 
     fn check_exhaustive(&self, matched: &Type) -> Result<(), TypeCheckError> {
@@ -531,7 +568,7 @@ impl ReturnStatement {
 impl WhileLoop {
     pub fn check_types(&mut self, type_scope: &mut TypeScope) -> Result<(), TypeCheckError> {
         check_types_expression(&mut self.condition, type_scope)?;
-        self.block.check_types(type_scope)
+        self.block.check_types(type_scope).map(|_| ())
     }
 
     pub fn resolve_types(&mut self, type_scope: &TypeScope) {
@@ -605,6 +642,14 @@ impl Expression {
             | ExpressionKind::Atom(_)
             | ExpressionKind::SizeOf(_)
             | ExpressionKind::EnumVariant { .. } => None,
+            ExpressionKind::If(s) => {
+                s.resolve_types(type_scope);
+                None
+            }
+            ExpressionKind::Match(s) => {
+                s.resolve_types(type_scope);
+                None
+            }
         };
         if let Some(t) = resolved {
             self.set_etype(t);

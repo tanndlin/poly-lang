@@ -5,6 +5,7 @@ use crate::ast::StatementOrExpression;
 #[derive(Debug, Clone)]
 pub struct Block {
     pub children: Vec<StatementOrExpression>,
+    pub has_value: bool,
 }
 
 impl fmt::Display for Block {

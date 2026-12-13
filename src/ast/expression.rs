@@ -1,7 +1,7 @@
 use std::fmt;
 
 use crate::{
-    ast::{AtomType, BinaryOp, PostfixOp, UnaryOp},
+    ast::{AtomType, BinaryOp, IfStatement, MatchStatement, PostfixOp, UnaryOp},
     type_check::Type,
     types::{NumberType, Span},
 };
@@ -78,6 +78,8 @@ pub enum ExpressionKind {
         enum_name: String,
         variant_name: String,
     },
+    If(Box<IfStatement>),
+    Match(Box<MatchStatement>),
 }
 
 impl ExpressionKind {
@@ -166,6 +168,8 @@ impl fmt::Display for ExpressionKind {
                 enum_name,
                 variant_name,
             } => write!(f, "{enum_name}::{variant_name}"),
+            ExpressionKind::If(if_expression) => write!(f, "{if_expression}"),
+            ExpressionKind::Match(match_expression) => write!(f, "{match_expression}"),
         }
     }
 }

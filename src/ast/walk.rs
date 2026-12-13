@@ -88,6 +88,19 @@ impl Walk for Expression {
                     e.visit(f);
                 }
             }
+            ExpressionKind::If(if_statement) => {
+                if_statement.condition.visit(f);
+                if_statement.block.visit(f);
+                if_statement.else_block.visit(f);
+            }
+            ExpressionKind::Match(match_statement) => {
+                match_statement.lhs.visit(f);
+                for case in &match_statement.cases {
+                    case.rhs.visit(f);
+                    case.block.visit(f);
+                }
+                match_statement.default.visit(f);
+            }
         }
     }
 }

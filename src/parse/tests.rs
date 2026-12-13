@@ -1213,11 +1213,11 @@ fn parse_null_literal() {
 #[test]
 fn parse_match_with_catch_all() {
     let program = parse(lex("match a { 1 => b; _ => c; };", 0).unwrap()).unwrap();
-    let StatementOrExpression::Statement(statement) = &program.block.children[0] else {
-        panic!("expected a statement");
+    let StatementOrExpression::Expression(expression) = &program.block.children[0] else {
+        panic!("expected an expression");
     };
-    let Statement::MatchStatement(m) = statement.as_ref() else {
-        panic!("expected a match statement");
+    let ExpressionKind::Match(m) = &expression.kind else {
+        panic!("expected a match expression");
     };
     assert_eq!(m.cases.len(), 1);
     assert!(m.default.is_some());

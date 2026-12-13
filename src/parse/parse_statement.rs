@@ -3,9 +3,9 @@ use std::{rc::Rc, str::FromStr};
 use crate::{
     ast::{
         Arg, Block, BreakStatement, Case, ContinueStatement, Declaration, EnumDefinition,
-        ExternDeclaration, ForLoop, FunctionDefinition, IfStatement, Import, ImportName,
-        MatchStatement, OperatorType, Range, ReturnStatement, Signature, Statement,
-        StatementOrExpression, StructDefinition, StructField, WhileLoop,
+        Expression, ExpressionKind, ExternDeclaration, ForLoop, FunctionDefinition, IfStatement,
+        Import, ImportName, MatchStatement, OperatorType, Range, ReturnStatement, Signature,
+        Statement, StatementOrExpression, StructDefinition, StructField, WhileLoop,
     },
     lex::LexerAtomType,
     parse::{
@@ -23,12 +23,8 @@ pub fn parse_statement_or_expression(
         Ok(None)
     } else {
         let result = parse_unterminated_statement_or_expression(tokens)?;
-        // Do not expect semicolon for certain statements
-        match &result {
-            StatementOrExpression::Statement(statement) if !statement.requires_semicolon() => (),
-            _ => {
-                tokens.expect(";")?;
-            }
+        if result.requires_semicolon() {
+            tokens.expect(";")?;
         }
         Ok(Some(result))
     }
@@ -38,10 +34,30 @@ pub fn parse_statement_or_expression(
 pub fn parse_unterminated_statement_or_expression(
     tokens: &mut Parser,
 ) -> Result<StatementOrExpression, ParseError> {
+    if let Some(expression) = parse_block_expression(tokens)? {
+        return Ok(expression.into());
+    }
     Ok(match parse_statement(tokens)? {
         Some(statement) => statement.into(),
         None => parse_expression_or_assignment(tokens)?,
     })
+}
+
+pub fn parse_block_expression(tokens: &mut Parser) -> Result<Option<Expression>, ParseError> {
+    let Some(tok) = tokens.peek() else {
+        return Ok(None);
+    };
+    let span = tok.span;
+    let kind = match &tok.token_type {
+        Token::Atom(LexerAtomType::Identifier(s)) if s == "if" => {
+            ExpressionKind::If(Box::new(parse_if_statement(tokens)?))
+        }
+        Token::Atom(LexerAtomType::Identifier(s)) if s == "match" => {
+            ExpressionKind::Match(Box::new(parse_match_statement(tokens)?))
+        }
+        _ => return Ok(None),
+    };
+    Ok(Some(Expression::new(kind, span.to(tokens.last_span()))))
 }
 
 fn parse_statement(tokens: &mut Parser) -> Result<Option<Statement>, ParseError> {
@@ -65,12 +81,10 @@ fn parse_statement(tokens: &mut Parser) -> Result<Option<Statement>, ParseError>
         "let" => parse_declaration(tokens)?.into(),
         "while" => parse_while_loop(tokens)?.into(),
         "for" => parse_for_loop(tokens)?.into(),
-        "if" => parse_if_statement(tokens)?.into(),
         "def" => Rc::new(parse_function_definition(tokens)?).into(),
         "extern" => Rc::new(parse_extern_declaration(tokens)?).into(),
         "struct" => Rc::new(parse_struct_definition(tokens)?).into(),
         "enum" => Rc::new(parse_enum_definition(tokens)?).into(),
-        "match" => parse_match_statement(tokens)?.into(),
         "return" => parse_return(tokens)?.into(),
         "break" => {
             let span = tokens.next().unwrap().span;
@@ -147,9 +161,15 @@ fn parse_if_statement(tokens: &mut Parser) -> Result<IfStatement, ParseError> {
 
 fn parse_else_block(tokens: &mut Parser) -> Result<Block, ParseError> {
     match tokens.peek().map(|tok| &tok.token_type) {
-        Some(Token::Atom(LexerAtomType::Identifier(s))) if s == "if" => Ok(Block {
-            children: vec![Statement::IfStatement(tokens.nested("if", parse_if_statement)?).into()],
-        }),
+        Some(Token::Atom(LexerAtomType::Identifier(s))) if s == "if" => {
+            let if_expression = tokens
+                .nested("if", parse_block_expression)?
+                .ok_or_else(|| tokens.eof_error("if"))?;
+            Ok(Block {
+                children: vec![if_expression.into()],
+                has_value: true,
+            })
+        }
         _ => parse_block(tokens),
     }
 }
@@ -165,17 +185,24 @@ fn parse_block_at_depth(tokens: &mut Parser) -> Result<Block, ParseError> {
     //     children.push(statement)
     // }
 
-    loop {
-        match tokens.peek_or_eof("}")?.token_type {
-            Token::Op(OperatorType::CloseCurly) => break,
-            _ => children
-                .push(parse_statement_or_expression(tokens)?.ok_or_else(|| tokens.eof_error("}"))?),
+    let mut has_value = false;
+    while tokens.peek_or_eof("}")?.token_type != Token::Op(OperatorType::CloseCurly) {
+        let child = parse_unterminated_statement_or_expression(tokens)?;
+        let at_end = tokens.peek_or_eof("}")?.token_type == Token::Op(OperatorType::CloseCurly);
+        if at_end && matches!(child, StatementOrExpression::Expression(_)) {
+            has_value = true;
+        } else if child.requires_semicolon() {
+            tokens.expect(";")?;
         }
+        children.push(child);
     }
 
     tokens.expect("}")?;
 
-    Ok(Block { children })
+    Ok(Block {
+        children,
+        has_value,
+    })
 }
 
 fn parse_declaration(tokens: &mut Parser) -> Result<Declaration, ParseError> {
@@ -345,6 +372,15 @@ fn parse_function_body(tokens: &mut Parser) -> Result<Block, ParseError> {
             break;
         }
 
+        if let Some(expression) = parse_block_expression(tokens)? {
+            let child = StatementOrExpression::from(expression);
+            if child.requires_semicolon() {
+                tokens.expect(";")?;
+            }
+            children.push(child);
+            continue;
+        }
+
         let item = parse_statement(tokens)?;
 
         if let Some(statement) = item {
@@ -391,7 +427,10 @@ fn parse_function_body(tokens: &mut Parser) -> Result<Block, ParseError> {
 
     tokens.expect("}")?;
 
-    Ok(Block { children })
+    Ok(Block {
+        children,
+        has_value: false,
+    })
 }
 
 fn parse_return(tokens: &mut Parser) -> Result<ReturnStatement, ParseError> {
@@ -598,6 +637,7 @@ fn parse_match_case_body(tokens: &mut Parser) -> Result<Block, ParseError> {
                 parse_statement_or_expression(tokens)?
                     .ok_or_else(|| tokens.eof_error("case body"))?,
             ],
+            has_value: false,
         })
     }
 }

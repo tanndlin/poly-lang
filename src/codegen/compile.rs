@@ -103,14 +103,34 @@ pub fn render(instructions: &[Instruction]) -> String {
 
 impl Block {
     pub fn compile(&self, codegen: &mut Codegen) -> Result<Vec<Instruction>, CodegenError> {
+        self.compile_into(codegen, None)
+    }
+
+    pub fn compile_into(
+        &self,
+        codegen: &mut Codegen,
+        dst: Option<Address>,
+    ) -> Result<Vec<Instruction>, CodegenError> {
         let outer_depth = codegen.stack_depth();
+        let (rest, value) = match (dst, self.children.split_last()) {
+            (Some(dst), Some((StatementOrExpression::Expression(expression), rest)))
+                if self.has_value =>
+            {
+                (rest, Some((expression, dst)))
+            }
+            _ => (&self.children[..], None),
+        };
         codegen.with_block(|codegen| {
-            let mut instructions = self
-                .children
+            let mut instructions = rest
                 .iter()
                 .map(|child| child.compile(codegen))
                 .collect::<Result<Vec<_>, CodegenError>>()?
                 .concat();
+
+            if let Some((expression, dst)) = value {
+                instructions.extend(expression_comment(expression));
+                instructions.extend(expression.compile(codegen, dst)?);
+            }
 
             let alloc_size = codegen.stack_depth() - outer_depth;
             // A trailing return, break or continue jumps away, so a dealloc after it is unreachable
@@ -127,12 +147,19 @@ impl StatementOrExpression {
     pub fn compile(&self, codegen: &mut Codegen) -> Result<Vec<Instruction>, CodegenError> {
         match &self {
             StatementOrExpression::Statement(statement) => statement.compile(codegen),
-            StatementOrExpression::Expression(expression) => Ok([
-                vec![Instruction::comment(expression.to_string())],
-                expression.compile_discarded(codegen)?,
-            ]
-            .concat()),
+            StatementOrExpression::Expression(expression) => {
+                let mut instructions: Vec<_> = expression_comment(expression).into_iter().collect();
+                instructions.extend(expression.compile_discarded(codegen)?);
+                Ok(instructions)
+            }
         }
+    }
+}
+
+fn expression_comment(expression: &Expression) -> Option<Instruction> {
+    match expression.kind {
+        ExpressionKind::If(_) | ExpressionKind::Match(_) => None,
+        _ => Some(Instruction::comment(expression.to_string())),
     }
 }
 
@@ -186,6 +213,8 @@ impl Expression {
             ExpressionKind::EnumVariant { variant_name, .. } => {
                 compile_enum(variant_name, self.etype(), codegen, dst)
             }
+            ExpressionKind::If(if_statement) => if_statement.compile(codegen, Some(dst)),
+            ExpressionKind::Match(match_statement) => match_statement.compile(codegen, Some(dst)),
         }
     }
 
@@ -216,6 +245,8 @@ impl Expression {
             | ExpressionKind::StructInstantiation { .. }
             | ExpressionKind::StructAccess { .. }
             | ExpressionKind::EnumVariant { .. } => Ok(vec![]),
+            ExpressionKind::If(if_statement) => if_statement.compile(codegen, None),
+            ExpressionKind::Match(match_statement) => match_statement.compile(codegen, None),
         }
     }
 }
