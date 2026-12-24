@@ -71,6 +71,16 @@ impl Primitive {
                 let len = builder.push(Op::Sqrt(s));
                 builder.sub_const(len, *radius)
             }
+            Primitive::Union(a, b) => {
+                let a = a.compile(builder, [x, y, z]);
+                let b = b.compile(builder, [x, y, z]);
+                builder.push(Op::Min(a, b))
+            }
+            Primitive::Intersection(a, b) => {
+                let a = a.compile(builder, [x, y, z]);
+                let b = b.compile(builder, [x, y, z]);
+                builder.push(Op::Max(a, b))
+            }
             Primitive::Cuboid(cuboid) => {
                 // TODO: This is for an AABB. Will not work with rotation
                 let c = cuboid.center();

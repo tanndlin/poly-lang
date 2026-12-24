@@ -17,6 +17,10 @@ pub enum BinaryOp {
     NotEqual,
     Or,
     And,
+    /// Joins two solids into one
+    Union,
+    /// Keeps only the part that two solids share
+    Intersection,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -54,6 +58,8 @@ impl BinaryOp {
             OperatorType::NotEqual => BinaryOp::NotEqual,
             OperatorType::Or => BinaryOp::Or,
             OperatorType::And => BinaryOp::And,
+            OperatorType::Union => BinaryOp::Union,
+            OperatorType::Intersection => BinaryOp::Intersection,
             _ => return None,
         })
     }
@@ -66,8 +72,10 @@ impl BinaryOp {
             | BinaryOp::LessOrEqual
             | BinaryOp::GreaterThan
             | BinaryOp::GreaterOrEqual => (5, 6),
-            BinaryOp::Add | BinaryOp::Subtract => (7, 8),
-            BinaryOp::Multiply | BinaryOp::Divide | BinaryOp::Modulo => (9, 10),
+            BinaryOp::Add | BinaryOp::Subtract | BinaryOp::Union => (7, 8),
+            BinaryOp::Multiply | BinaryOp::Divide | BinaryOp::Modulo | BinaryOp::Intersection => {
+                (9, 10)
+            }
         }
     }
 
@@ -100,6 +108,8 @@ impl BinaryOp {
             BinaryOp::NotEqual => "!=",
             BinaryOp::Or => "||",
             BinaryOp::And => "&&",
+            BinaryOp::Union => "|",
+            BinaryOp::Intersection => "&",
         }
     }
 }

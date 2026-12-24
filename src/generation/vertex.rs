@@ -31,6 +31,26 @@ impl Vertex {
         }
     }
 
+    /// The smaller of the two in each component
+    #[must_use]
+    pub fn min(self, other: Self) -> Self {
+        Self {
+            x: self.x.min(other.x),
+            y: self.y.min(other.y),
+            z: self.z.min(other.z),
+        }
+    }
+
+    /// The larger of the two in each component
+    #[must_use]
+    pub fn max(self, other: Self) -> Self {
+        Self {
+            x: self.x.max(other.x),
+            y: self.y.max(other.y),
+            z: self.z.max(other.z),
+        }
+    }
+
     #[must_use]
     pub fn scale(&self, factor: f32) -> Self {
         Self {
@@ -40,6 +60,7 @@ impl Vertex {
         }
     }
 
+    #[must_use]
     pub fn abs(&self) -> Self {
         Self {
             x: self.x.abs(),

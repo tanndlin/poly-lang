@@ -52,6 +52,7 @@ impl Builtin {
     }
 }
 
+#[allow(dead_code)]
 fn solid(args: &[Value], index: usize) -> Primitive {
     match &args[index] {
         Value::Primitive(primitive) => primitive.clone(),

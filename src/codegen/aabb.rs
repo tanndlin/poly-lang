@@ -13,3 +13,21 @@ impl fmt::Display for Aabb {
         write!(f, "{} to {}", self.min, self.max)
     }
 }
+
+impl Aabb {
+    /// The smallest box that contains both boxes
+    pub fn union(&self, other: &Self) -> Self {
+        Self {
+            min: self.min.min(other.min),
+            max: self.max.max(other.max),
+        }
+    }
+
+    /// The box that both boxes share. If they don't touch, `min` is past `max` on some axis
+    pub fn intersection(&self, other: &Self) -> Self {
+        Self {
+            min: self.min.max(other.min),
+            max: self.max.min(other.max),
+        }
+    }
+}

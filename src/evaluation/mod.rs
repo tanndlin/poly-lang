@@ -6,7 +6,9 @@ pub use evaluation_error::{EvaluationError, EvaluationErrorKind};
 pub use primitive::{Cuboid, Primitive, Sphere};
 
 use crate::{
-    ast::{AtomType, Expression, ExpressionKind, Program, Statement, StatementOrExpression},
+    ast::{
+        AtomType, BinaryOp, Expression, ExpressionKind, Program, Statement, StatementOrExpression,
+    },
     builtins::Builtin,
     error::At,
     evaluation::scope::Scope,
@@ -75,7 +77,17 @@ impl Expression {
             ExpressionKind::Atom(AtomType::Number(n)) => Ok(Value::Number(*n)),
             ExpressionKind::Atom(_) => todo!(),
             ExpressionKind::Variable { .. } => todo!(),
-            ExpressionKind::Binary(_, _, _) => todo!(),
+            ExpressionKind::Binary(op, lhs, rhs) => {
+                match (op, lhs.evaluate(scope)?, rhs.evaluate(scope)?) {
+                    (BinaryOp::Union, Value::Primitive(a), Value::Primitive(b)) => {
+                        Ok(Primitive::Union(Box::new(a), Box::new(b)).into())
+                    }
+                    (BinaryOp::Intersection, Value::Primitive(a), Value::Primitive(b)) => {
+                        Ok(Primitive::Intersection(Box::new(a), Box::new(b)).into())
+                    }
+                    _ => todo!(),
+                }
+            }
             ExpressionKind::Unary(_, _) => todo!(),
             ExpressionKind::Postfix(_, _) => todo!(),
             ExpressionKind::StructInstantiation { .. } => todo!(),
@@ -112,6 +124,24 @@ mod tests {
         assert_eq!(
             compile("export box(1, 2.5, 3);"),
             Value::Primitive(cuboid.clone())
+        );
+    }
+
+    #[test]
+    fn combines_solids() {
+        assert_eq!(
+            compile("export sphere(10) & box(1, 2, 3);"),
+            Value::Primitive(Primitive::Intersection(
+                Box::new(Primitive::Sphere(Sphere { radius: 10.0 })),
+                Box::new(Primitive::Cuboid(Cuboid::new(1.0, 2.0, 3.0))),
+            ))
+        );
+        assert_eq!(
+            compile("export sphere(10) | box(1, 2, 3);"),
+            Value::Primitive(Primitive::Union(
+                Box::new(Primitive::Sphere(Sphere { radius: 10.0 })),
+                Box::new(Primitive::Cuboid(Cuboid::new(1.0, 2.0, 3.0))),
+            ))
         );
     }
 }

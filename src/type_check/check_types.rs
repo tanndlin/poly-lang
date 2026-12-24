@@ -88,6 +88,17 @@ pub fn check_binary(
     let lhs_type = check_types_expression(lhs, type_scope)?;
     let rhs_type = check_types_expression(rhs, type_scope)?;
 
+    if matches!(op, BinaryOp::Union | BinaryOp::Intersection) {
+        for (operand_type, span) in [(lhs_type, lhs_span), (rhs_type, rhs_span)] {
+            if *operand_type != Type::Solid {
+                return Err(
+                    TypeCheckErrorKind::mismatch(Type::Solid, operand_type.clone()).at(span),
+                );
+            }
+        }
+        return Ok(Type::Solid);
+    }
+
     if let Some((operand_type, span)) = [(lhs_type, lhs_span), (rhs_type, rhs_span)]
         .into_iter()
         .find(|(t, _)| matches!(t, Type::Struct(_) | Type::Solid))
@@ -533,6 +544,15 @@ mod test {
     #[test]
     fn supports_builtin_box() -> Result<(), TypeCheckError> {
         check("def cube(n: number): solid { box(n, n, n) } let a: solid = cube(2); export a;")
+    }
+
+    #[test]
+    fn union_and_intersection_need_solids() -> Result<(), TypeCheckError> {
+        expect_mismatch!("1 | 2;");
+        expect_mismatch!("sphere(1) & 2;");
+        expect_mismatch!("true | false;");
+        expect_mismatch!("sphere(1) || sphere(2);");
+        check("let a: solid = sphere(1) | sphere(2) & box(1, 2, 3); export a;")
     }
 
     #[test]

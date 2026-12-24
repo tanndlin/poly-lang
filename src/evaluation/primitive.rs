@@ -6,6 +6,10 @@ pub enum Primitive {
     /// A sphere around the origin with this radius
     Sphere(Sphere),
     Cuboid(Cuboid),
+    /// Everything that is inside either shape
+    Union(Box<Primitive>, Box<Primitive>),
+    /// Only what is inside both shapes
+    Intersection(Box<Primitive>, Box<Primitive>),
 }
 
 impl Primitive {
@@ -13,6 +17,8 @@ impl Primitive {
         match self {
             Primitive::Sphere(s) => s.get_bounds(),
             Primitive::Cuboid(c) => c.get_bounds(),
+            Primitive::Union(a, b) => a.get_bounds().union(&b.get_bounds()),
+            Primitive::Intersection(a, b) => a.get_bounds().intersection(&b.get_bounds()),
         }
     }
 }

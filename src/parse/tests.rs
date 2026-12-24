@@ -218,6 +218,13 @@ fn parse_logical_or() {
 }
 
 #[test]
+fn parse_union_and_intersection() {
+    test_parse_expression!("a | b | c", "(| (| a b) c)");
+    test_parse_expression!("a | b & c", "(| a (& b c))");
+    test_parse_expression!("a & b | c", "(| (& a b) c)");
+}
+
+#[test]
 fn parse_logical_and() {
     test_parse_expression!("1 && 0", "(&& 1 0)");
 }

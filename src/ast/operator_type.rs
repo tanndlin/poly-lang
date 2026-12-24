@@ -36,6 +36,8 @@ operators! {
     NotEqual => "!=",
     Or => "||",
     And => "&&",
+    Union => "|",
+    Intersection => "&",
     Assign => "=",
     OpenCurly => "{",
     CloseCurly => "}",

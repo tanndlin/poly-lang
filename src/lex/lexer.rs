@@ -212,6 +212,8 @@ mod test {
             ("!", Not),
             ("||", Or),
             ("&&", And),
+            ("|", Union),
+            ("&", Intersection),
             ("+=", AddAssign),
             ("-=", SubAssign),
             ("*=", MulAssign),
@@ -344,7 +346,10 @@ mod test {
 
     #[test]
     fn lex_subtract_negative_needs_space() {
-        assert_eq!(lex("5--3"), [num(5.0), op(OperatorType::Decrement), num(3.0)]);
+        assert_eq!(
+            lex("5--3"),
+            [num(5.0), op(OperatorType::Decrement), num(3.0)]
+        );
         assert_eq!(
             lex("5 - -3"),
             [
@@ -404,11 +409,6 @@ mod test {
     fn reject_number_too_large() {
         let err = tokenize(&"9".repeat(400)).unwrap_err();
         assert!(matches!(err.kind, LexErrorKind::NumberTooLarge(_)));
-    }
-
-    #[test]
-    fn reject_incomplete_operator() {
-        assert!(tokenize("a | b").is_err());
     }
 
     #[test]

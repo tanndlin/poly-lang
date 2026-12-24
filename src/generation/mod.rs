@@ -43,6 +43,7 @@ const NONE: usize = usize::MAX;
     clippy::cast_precision_loss,
     clippy::cast_sign_loss
 )]
+#[must_use]
 pub fn generate(prog: &SDFProgram) -> Object {
     let cell_size = 1.0;
 
@@ -96,7 +97,7 @@ pub fn generate(prog: &SDFProgram) -> Object {
                 }
 
                 let edges = TRI_TABLE[case];
-                for tri in edges.chunks_exact(3) {
+                for tri in edges.as_chunks::<3>().0 {
                     // Last two swapped so that the faces point outwards
                     let face = [tri[0], tri[2], tri[1]].map(|edge| {
                         let (a, b, axis) = EDGES[edge];
@@ -208,6 +209,43 @@ mod tests {
             .sum();
         let expected = 4.0 / 3.0 * std::f32::consts::PI * 125.0;
         assert!((volume / expected - 1.0).abs() < 0.1, "{volume}");
+    }
+
+    #[test]
+    fn union_contains_both_shapes() {
+        let sphere = Primitive::Sphere(Sphere { radius: 2.0 });
+        let cuboid = Primitive::Cuboid(Cuboid::new(2.0, 2.0, 8.0));
+        let union = Primitive::Union(Box::new(sphere), Box::new(cuboid));
+        let Ok(prog) = codegen::generate(&union);
+
+        assert_eq!(prog.bounds.to_string(), "(-2, -2, -2) to (2, 2, 8)");
+        assert!(eval_distance(&prog, [-1.0, -1.0, -1.0]) < 0.0); // only in the sphere
+        assert!(eval_distance(&prog, [1.0, 1.0, 6.0]) < 0.0); // only in the cuboid
+        assert!(eval_distance(&prog, [-1.0, -1.0, 6.0]) > 0.0); // in neither
+    }
+
+    #[test]
+    fn intersection_is_only_shared_part() {
+        let sphere = Primitive::Sphere(Sphere { radius: 2.0 });
+        let cuboid = Primitive::Cuboid(Cuboid::new(2.0, 2.0, 8.0));
+        let shared = Primitive::Intersection(Box::new(sphere), Box::new(cuboid));
+        let Ok(prog) = codegen::generate(&shared);
+
+        assert_eq!(prog.bounds.to_string(), "(0, 0, 0) to (2, 2, 2)");
+        assert!(eval_distance(&prog, [0.5, 0.5, 0.5]) < 0.0); // in both
+        assert!(eval_distance(&prog, [-1.0, -1.0, -1.0]) > 0.0); // only in the sphere
+        assert!(eval_distance(&prog, [1.0, 1.0, 6.0]) > 0.0); // only in the cuboid
+    }
+
+    #[test]
+    fn intersection_without_overlap_is_empty() {
+        // Every shape starts at the origin for now, so set the bounds that two far apart would give
+        let Ok(mut prog) = codegen::generate(&Primitive::Sphere(Sphere { radius: 1.0 }));
+        prog.bounds.min = Vertex::one().scale(9.0);
+        prog.bounds.max = Vertex::one().scale(2.0);
+
+        let object = generate(&prog);
+        assert!(object.verts.is_empty() && object.faces.is_empty());
     }
 
     #[test]
