@@ -1,8 +1,8 @@
-use crate::{lex::LexerAtomType, types::NumberType};
+use crate::lex::LexerAtomType;
 
 #[derive(Debug, Clone, derive_more::Display)]
 pub enum AtomType {
-    Number(NumberType),
+    Number(u64),
     Boolean(bool),
 }
 

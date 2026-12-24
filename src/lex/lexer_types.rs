@@ -1,10 +1,10 @@
 use std::{collections::VecDeque, fmt};
 
-use crate::types::{NumberType, Span, Token};
+use crate::types::{Span, Token};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LexerAtomType {
-    Number(NumberType),
+    Number(u64),
     Identifier(String),
     Semicolon,
     Colon,

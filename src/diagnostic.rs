@@ -92,7 +92,7 @@ mod test {
         error::{At, CompilerError},
         source_map::SourceMap,
         type_check::{Type, TypeCheckErrorKind},
-        types::{IntType, Position, Span},
+        types::{Position, Span},
     };
 
     fn render(source: &str, start: (u32, u32), end: (u32, u32)) -> String {
@@ -153,10 +153,9 @@ mod test {
 
     #[test]
     fn handles_span_past_end_of_source() {
-        let error: CompilerError =
-            TypeCheckErrorKind::mismatch(Type::Int(IntType::I32), Type::Boolean)
-                .at(Span::new(0, Position::new(5, 0)))
-                .into();
+        let error: CompilerError = TypeCheckErrorKind::mismatch(Type::Number, Type::Boolean)
+            .at(Span::new(0, Position::new(5, 0)))
+            .into();
         let _ = Style::new(false).render(&error, &sources("a;"));
     }
 }

@@ -89,15 +89,6 @@ impl TypeScope {
         self.scopes.iter().rev().find_map(|s| s.get(name)).copied()
     }
 
-    pub fn narrow(&mut self, name: &str, t: Type) {
-        if let Some(id) = self.find(name)
-            && let Type::Int(bound) = self.bindings[id]
-            && bound.is_coercible()
-        {
-            self.bindings[id] = t;
-        }
-    }
-
     pub fn lookup(&self, name: &str) -> Option<&Type> {
         self.find(name).map(|id| &self.bindings[id])
     }
@@ -147,7 +138,7 @@ impl TypeScope {
         }
     }
 
-    // Only sets the type when a new type was narrowed, in whic case it is owned
+    // Only sets the type when resolving produced a new one, in which case it is owned
     pub fn resolve_in_place(&self, t: &mut Type) -> Result<(), TypeCheckError> {
         if let Cow::Owned(resolved) = self.resolve(t)? {
             *t = resolved;

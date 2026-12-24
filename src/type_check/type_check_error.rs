@@ -4,7 +4,6 @@ use crate::{
     ast::{EnumDefinition, StructDefinition},
     error::{At, Spanned},
     type_check::Type,
-    types::IntType,
 };
 
 #[derive(Debug)]
@@ -46,7 +45,6 @@ pub enum TypeCheckErrorKind {
     UnknownType(String),
     CannotInferGeneric(String),
     RecursiveStruct(String),
-    SignedIntoUnsigned(Type),
     BranchTypeMismatch {
         expected: Box<Type>,
         got: Box<Type>,
@@ -55,20 +53,9 @@ pub enum TypeCheckErrorKind {
 
 impl TypeCheckErrorKind {
     pub fn mismatch(expected: Type, got: Type) -> Self {
-        Self::signed_into_unsigned(&expected, &got).unwrap_or_else(|| Self::TypeMismatch {
+        Self::TypeMismatch {
             expected: Box::new(expected),
             got: Box::new(got),
-        })
-    }
-
-    pub fn signed_into_unsigned(to: &Type, from: &Type) -> Option<Self> {
-        match (to, from) {
-            (Type::Int(to_int), Type::Int(IntType::CoercibleNegative))
-                if !to_int.is_signed() && !to_int.is_coercible() =>
-            {
-                Some(Self::SignedIntoUnsigned(to.clone()))
-            }
-            _ => None,
         }
     }
 }
@@ -132,9 +119,6 @@ impl fmt::Display for TypeCheckErrorKind {
             Self::UnknownType(name) => write!(f, "Unknown type ({name})"),
             Self::CannotInferGeneric(name) => write!(f, "Cannot infer generic type {name}"),
             Self::RecursiveStruct(name) => write!(f, "Recursive struct ({name}) has infinite size"),
-            Self::SignedIntoUnsigned(t) => {
-                write!(f, "Cannot coerce signed int into unsigned int ({t})")
-            }
             Self::BranchTypeMismatch { expected, got } => write!(
                 f,
                 "Branches have mismatched types: expected ({expected}), got ({got})"

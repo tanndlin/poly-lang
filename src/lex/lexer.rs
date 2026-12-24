@@ -2,7 +2,7 @@ use crate::{
     ast::{OPERATORS, OperatorType},
     error::At,
     lex::{LexError, LexErrorKind, LexerAtomType, LexerToken, Tokens, cursor::Cursor},
-    types::{NumberType, Position, Span, Token},
+    types::{Position, Span, Token},
 };
 
 pub fn lex(input: &str, file: u32) -> Result<Tokens, LexError> {
@@ -51,15 +51,11 @@ impl<'a> Lexer<'a> {
         })
     }
 
-    fn number(&mut self) -> Result<NumberType, LexError> {
+    fn number(&mut self) -> Result<u64, LexError> {
         let digits = self.chars.eat_while(|c| c.is_ascii_digit());
-        let n = digits.parse::<u64>().map_err(|_| {
+        digits.parse::<u64>().map_err(|_| {
             LexErrorKind::NumberTooLarge(digits.to_string()).at(self.start.to(self.span()))
-        })?;
-
-        // TODO: Parse as coercible for now, but may want to delegate out actual number type later
-        // if we want to support 0u32 type syntax
-        Ok(NumberType::Coercible(n))
+        })
     }
 
     fn identifier(&mut self) -> &'a str {
@@ -100,7 +96,7 @@ mod test {
     use crate::{
         ast::OperatorType,
         lex::{LexError, LexErrorKind, LexerAtomType, LexerToken, lexer::Lexer},
-        types::{NumberType, Token},
+        types::Token,
     };
 
     fn tokenize(input: &str) -> Result<Vec<LexerToken>, LexError> {
@@ -120,7 +116,7 @@ mod test {
     }
 
     fn num(n: u64) -> Token {
-        Token::Atom(LexerAtomType::Number(NumberType::Coercible(n)))
+        Token::Atom(LexerAtomType::Number(n))
     }
 
     fn op(op: OperatorType) -> Token {

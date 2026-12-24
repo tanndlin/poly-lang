@@ -4,7 +4,7 @@ use crate::{
     type_check::{
         FunctionType, Type, TypeCheckError, TypeCheckErrorKind, TypeScope, infer_type::unify,
     },
-    types::{IntType, Span},
+    types::Span,
 };
 
 pub fn check_types(program: &mut Program) -> Result<(), TypeCheckError> {
@@ -48,13 +48,9 @@ pub fn check_types_expression_expecting<'s>(
             check_types_expression(inner, type_scope)?;
             Ok(Type::Boolean)
         }
-        ExpressionKind::Unary(UnaryOp::Negate, inner) => {
-            Ok(match check_types_expression(inner, type_scope)? {
-                Type::Int(t) => Type::Int(t.negated()),
-                t => t.clone(),
-            })
+        ExpressionKind::Unary(UnaryOp::Negate, inner) | ExpressionKind::Postfix(_, inner) => {
+            check_types_expression(inner, type_scope).cloned()
         }
-        ExpressionKind::Postfix(_, inner) => check_types_expression(inner, type_scope).cloned(),
         ExpressionKind::FunctionCall(function_name, given_args) => {
             check_function_call(span, function_name, given_args, expected, type_scope)
         }
@@ -119,9 +115,7 @@ pub fn check_binary(
         .into_iter()
         .find(|(t, _)| matches!(t, Type::Struct(_)))
     {
-        return Err(
-            TypeCheckErrorKind::mismatch(Type::Int(IntType::I64), struct_type.clone()).at(span),
-        );
+        return Err(TypeCheckErrorKind::mismatch(Type::Number, struct_type.clone()).at(span));
     }
 
     let unified = unify(lhs_type, rhs_type)
@@ -182,7 +176,7 @@ pub fn check_function_call(
         .iter()
         .zip(given_types)
         .zip(&function_type.args)
-        .try_for_each(|((given, got), expected)| expect_type(given, expected, &got, type_scope))?;
+        .try_for_each(|((given, got), expected)| expect_type(given, expected, &got))?;
     Ok(function_type.return_type)
 }
 
@@ -199,23 +193,16 @@ fn infer_generics(
     bound
         .into_iter()
         .zip(generics)
-        .map(|(t, name)| match t {
-            Some(Type::Int(t)) if t.is_coercible() => Ok(Type::Int(IntType::I64)),
-            Some(t) => Ok(t),
-            None => Err(TypeCheckErrorKind::CannotInferGeneric(name.clone())),
-        })
+        .map(|(t, name)| t.ok_or_else(|| TypeCheckErrorKind::CannotInferGeneric(name.clone())))
         .collect()
 }
 
 /// Infers concrete types for `generics` by matching a parameter type (`expected`) against the
-/// argument's type (`got`), through struct type arguments. A generic only bound to
-/// a coercible literal is overwritten by a later, more specific binding.
+/// argument's type (`got`), through struct type arguments.
 fn bind_generics(expected: &Type, got: &Type, generics: &[String], bound: &mut [Option<Type>]) {
     match (expected, got) {
         (Type::Named { name, .. }, _) if let Some(i) = generics.iter().position(|g| g == name) => {
-            if bound[i].is_none() || matches!(bound[i], Some(Type::Int(t)) if t.is_coercible()) {
-                bound[i] = Some(got.clone());
-            }
+            bound[i].get_or_insert_with(|| got.clone());
         }
         (
             Type::Named {
@@ -274,7 +261,7 @@ pub fn check_struct_instantiation(
                 };
 
                 let got = check_types_expression(field_expr, type_scope)?.clone();
-                expect_type(field_expr, &field.ftype, &got, type_scope)?;
+                expect_type(field_expr, &field.ftype, &got)?;
             }
 
             if let Some(missing) = struct_def
@@ -323,30 +310,11 @@ pub fn expect_type(
     expression: &Expression,
     expected: &Type,
     got: &Type,
-    type_scope: &mut TypeScope,
 ) -> Result<(), TypeCheckError> {
-    match (expected, got) {
-        _ if expected == got => Ok(()),
-        (Type::Int(to), Type::Int(from)) if from.widens_to(*to) => Ok(()),
-        (Type::Int(to), Type::Int(from)) if from.coerces_to(*to) => {
-            narrow_expression(expression, expected, type_scope);
-            Ok(())
-        }
-        _ => Err(TypeCheckErrorKind::mismatch(expected.clone(), got.clone()).at(expression.span)),
-    }
-}
-
-pub fn narrow_expression(expression: &Expression, t: &Type, type_scope: &mut TypeScope) {
-    match &expression.kind {
-        ExpressionKind::Variable { name, .. } => type_scope.narrow(name, t.clone()),
-        ExpressionKind::Binary(_, lhs, rhs) => {
-            narrow_expression(lhs, t, type_scope);
-            narrow_expression(rhs, t, type_scope);
-        }
-        ExpressionKind::Unary(_, inner) | ExpressionKind::Postfix(_, inner) => {
-            narrow_expression(inner, t, type_scope);
-        }
-        _ => {}
+    if expected == got {
+        Ok(())
+    } else {
+        Err(TypeCheckErrorKind::mismatch(expected.clone(), got.clone()).at(expression.span))
     }
 }
 
@@ -357,10 +325,9 @@ mod test {
         lex::lex,
         parse::parse,
         type_check::{Type, TypeCheckError, TypeCheckErrorKind, check_types},
-        types::IntType,
     };
 
-    const POINT: &str = "struct P { x: u32, y: bool }";
+    const POINT: &str = "struct P { x: number, y: bool }";
 
     fn check(source: &str) -> Result<(), TypeCheckError> {
         let mut program = parse(lex(source, 0).unwrap()).unwrap();
@@ -391,112 +358,20 @@ mod test {
         };
     }
 
-    macro_rules! expect_signed_into_unsigned {
-        ($source:expr) => {
-            expect_err!($source, TypeCheckErrorKind::SignedIntoUnsigned(_))
-        };
+    #[test]
+    fn supports_literal_assignments() -> Result<(), TypeCheckError> {
+        check("let a: number = 1;")
     }
 
     #[test]
-    fn supports_coercing_literal_assignments() -> Result<(), TypeCheckError> {
-        check("let a: u32 = 1;")
-    }
-
-    #[test]
-    fn type_error_for_negative_literal_as_unsigned_arg() {
-        expect_signed_into_unsigned!("def add(a: u32, b: u64): u32 {a} add(1, -2);");
-        expect_signed_into_unsigned!("def add(a: u32, b: u64): u32 {a} add(-1, 2);");
-    }
-
-    #[test]
-    fn type_error_for_negative_coerced_variable_as_unsigned_arg() {
-        expect_signed_into_unsigned!("def f(a: u32): u32 {a} let a = -1; f(a);");
-        expect_signed_into_unsigned!("def f(a: u32): u32 {a} let a = 1; a = -1; f(a);");
-    }
-
-    #[test]
-    fn type_error_for_negative_literal_assigned_to_unsigned() {
-        expect_signed_into_unsigned!("let a: u32 = -1;");
-    }
-
-    #[test]
-    fn supports_negative_literal_as_signed_arg() -> Result<(), TypeCheckError> {
-        check("def f(a: i32, b: i64): i32 {a} let c = -3; f(-1, c); let d: i32 = -1;")
-    }
-
-    #[test]
-    fn supports_upcasting_u8_to_u32() -> Result<(), TypeCheckError> {
-        check("let a: u8 = 1; let b: u32 = a;")
-    }
-
-    #[test]
-    fn supports_upcasting_u8_to_u64() -> Result<(), TypeCheckError> {
-        check("let a: u8 = 1; let b: u64 = a;")
-    }
-
-    #[test]
-    fn supports_upcasting_u32_to_u64() -> Result<(), TypeCheckError> {
-        check("let a: u32 = 1; let b: u64 = a;")
-    }
-
-    #[test]
-    fn supports_upcasting_in_assignment() -> Result<(), TypeCheckError> {
-        check("let a: u8 = 1; let b: u64 = 2; b = a;")
-    }
-
-    #[test]
-    fn supports_upcasting_function_arg() -> Result<(), TypeCheckError> {
-        check("def f (x: u64) {} let a: u8 = 1; f(a);")
-    }
-
-    #[test]
-    fn supports_upcasting_return() -> Result<(), TypeCheckError> {
-        check("def f (a: u8): u32 { a }")
-    }
-
-    #[test]
-    fn type_error_for_downcasting_u64_to_u32() {
-        expect_mismatch!("let a: u64 = 1; let b: u32 = a;");
-    }
-
-    #[test]
-    fn supports_upcasting_u32_to_i64() -> Result<(), TypeCheckError> {
-        check("let a: u32 = 1; let b: i64 = a;")
-    }
-
-    #[test]
-    fn supports_upcasting_u8_to_i32() -> Result<(), TypeCheckError> {
-        check("let a: u8 = 1; let b: i32 = a;")
-    }
-
-    #[test]
-    fn type_error_for_u32_to_i32() {
-        expect_mismatch!("let a: u32 = 1; let b: i32 = a;");
-    }
-
-    #[test]
-    fn type_error_for_i32_to_u64() {
-        expect_mismatch!("let a: i32 = 1; let b: u64 = a;");
+    fn supports_negative_literal_as_arg() -> Result<(), TypeCheckError> {
+        check("def f(a: number, b: number): number {a} let c = -3; f(-1, c); let d: number = -1;")
     }
 
     #[test]
     fn type_error_for_incorrect_function_arg() {
         expect_mismatch!(
-            "def add (a: u32, b: u32): u32 {a + b} let a: i32 = 1; let b: u32 = 2; add(a,b);"
-        );
-    }
-
-    #[test]
-    fn type_error_for_coerced_variable_used_as_arg_then_assigned_to_different_type() {
-        expect_mismatch!(
-            "def add (a: u32, b: u32): u32 {a + b} let a = 6; let b = 9; add(a, b); let c: i32 = a;"
-        );
-    }
-
-    #[test]
-    fn type_error_for_coerced_variable_assigned_then_used_as_arg_of_different_type() {
-        expect_mismatch!(
-            "def add (a: u32, b: u32): u32 {a + b} let a = 6; let b = 9; let c: i32 = a; add(a, b);"
+            "def add (a: number, b: number): number {a + b} let a = true; let b = 2; add(a,b);"
         );
     }
 
@@ -507,7 +382,7 @@ mod test {
 
     #[test]
     fn type_error_for_boolean_assigned_to_number() {
-        expect_mismatch!("let a: u32 = true;");
+        expect_mismatch!("let a: number = true;");
     }
 
     #[test]
@@ -517,44 +392,24 @@ mod test {
 
     #[test]
     fn type_error_for_boolean_function_arg() {
-        expect_mismatch!("def f (a: u32): u32 {a} f(true);");
+        expect_mismatch!("def f (a: number): number {a} f(true);");
     }
 
     #[test]
     fn supports_comparison_assigned_to_boolean() -> Result<(), TypeCheckError> {
-        check("let a: i32 = 1; let b: bool = a < 2;")
+        check("let a: number = 1; let b: bool = a < 2;")
     }
 
     #[test]
     fn supports_using_function_params_in_body() -> Result<(), TypeCheckError> {
-        check("def f (a: i32, i: i32): i32 { let x = a + i; x }")
+        check("def f (a: number, i: number): number { let x = a + i; x }")
     }
 
     #[test]
     fn shadowed_declaration_keeps_its_own_type() {
         assert_eq!(
-            for_loop_variable_type("let i: bool = true; for i in 0..10 { let j: i32 = i; }"),
-            Some(Type::Int(IntType::I32))
-        );
-    }
-
-    #[test]
-    fn range_variable_narrows_to_end_bound_type() {
-        assert_eq!(
-            for_loop_variable_type("let h: i64 = 3; for i in 0..h { }"),
-            Some(Type::Int(IntType::I64))
-        );
-        assert_eq!(
-            for_loop_variable_type("let h: i32 = 10; for i in 0..h { }"),
-            Some(Type::Int(IntType::I32))
-        );
-    }
-
-    #[test]
-    fn range_variable_keeps_explicit_start_type() {
-        assert_eq!(
-            for_loop_variable_type("let l: u8 = 0; let h: i64 = 10; for i in l..h { }"),
-            Some(Type::Int(IntType::U8))
+            for_loop_variable_type("let i: bool = true; for i in 0..10 { let j: number = i; }"),
+            Some(Type::Number)
         );
     }
 
@@ -577,42 +432,42 @@ mod test {
 
     #[test]
     fn type_error_inside_loop_body() {
-        expect_mismatch!("let a: u32 = 1; while true { let b: i32 = a; }");
+        expect_mismatch!("let a: number = 1; while true { let b: bool = a; }");
     }
 
     #[test]
     fn type_error_for_mismatched_assignment() {
-        expect_mismatch!("let a: u32 = 1; let b: i32 = 2; a = b;");
+        expect_mismatch!("let a = 1; let b = true; a = b;");
     }
 
     #[test]
     fn supports_return_matching_declared_return_type() -> Result<(), TypeCheckError> {
-        check("def f (a: u32): u32 { return a; }")
+        check("def f (a: number): number { return a; }")
     }
 
     #[test]
     fn supports_implicit_return_matching_declared_return_type() -> Result<(), TypeCheckError> {
-        check("def f (a: i32, b: i32): i32 { a + b }")
+        check("def f (a: number, b: number): number { a + b }")
     }
 
     #[test]
-    fn supports_literal_return_coercing_to_declared_return_type() -> Result<(), TypeCheckError> {
-        check("def one (): u64 { 1 }")
+    fn supports_literal_return() -> Result<(), TypeCheckError> {
+        check("def one (): number { 1 }")
     }
 
     #[test]
     fn supports_multiple_returns_matching_declared_return_type() -> Result<(), TypeCheckError> {
-        check("def f (a: u32, b: u32): u32 { return a; return b; }")
+        check("def f (a: number, b: number): number { return a; return b; }")
     }
 
     #[test]
     fn type_error_for_return_not_matching_declared_return_type() {
-        expect_mismatch!("def f (a: i32): u32 { return a; }");
+        expect_mismatch!("def f (a: bool): number { return a; }");
     }
 
     #[test]
     fn type_error_for_implicit_return_not_matching_declared_return_type() {
-        expect_mismatch!("def f (a: u32): bool { a }");
+        expect_mismatch!("def f (a: number): bool { a }");
     }
 
     #[test]
@@ -622,17 +477,17 @@ mod test {
 
     #[test]
     fn type_error_for_nested_return_not_matching_declared_return_type() {
-        expect_mismatch!("def f (a: i32): u32 { if true { return a; } return 1; }");
+        expect_mismatch!("def f (a: bool): number { if true { return a; } return 1; }");
     }
 
     #[test]
     fn type_error_for_empty_body_with_declared_return_type() {
-        assert!(check("def f (): u32 { }").is_err());
+        assert!(check("def f (): number { }").is_err());
     }
 
     #[test]
     fn type_error_for_missing_return_with_declared_return_type() {
-        assert!(check("def f (a: u32): u32 { let b = a + 1; }").is_err());
+        assert!(check("def f (a: number): number { let b = a + 1; }").is_err());
     }
 
     #[test]
@@ -642,13 +497,13 @@ mod test {
 
     #[test]
     fn supports_missing_return_without_declared_return_type() -> Result<(), TypeCheckError> {
-        check("def f (a: u32) { let b = a + 1; }")
+        check("def f (a: number) { let b = a + 1; }")
     }
 
     #[test]
     fn type_error_for_value_returned_from_function_without_return_type() {
         expect_err!(
-            "def f (a: u32) { return a; }",
+            "def f (a: number) { return a; }",
             TypeCheckErrorKind::TypeMismatch { ref expected, .. } if **expected == Type::Unit
         );
     }
@@ -656,27 +511,27 @@ mod test {
     #[test]
     fn type_error_for_implicit_return_from_function_without_return_type() {
         expect_err!(
-            "def f (a: u32) { a }",
+            "def f (a: number) { a }",
             TypeCheckErrorKind::TypeMismatch { ref expected, .. } if **expected == Type::Unit
         );
     }
 
     #[test]
     fn supports_empty_return_from_function_without_return_type() -> Result<(), TypeCheckError> {
-        check("def f (a: u32) { if a > 1 { return; } }")
+        check("def f (a: number) { if a > 1 { return; } }")
     }
 
     #[test]
     fn type_error_for_unit_function_result_assigned_to_number() {
         expect_err!(
-            "def f () { } let a: u32 = f();",
+            "def f () { } let a: number = f();",
             TypeCheckErrorKind::TypeMismatch { ref got, .. } if **got == Type::Unit
         );
     }
 
     #[test]
     fn supports_expression_range_bounds() -> Result<(), TypeCheckError> {
-        check("let k: u32 = 3; for i in -k..=k * 2 { }")
+        check("let k: number = 3; for i in -k..=k * 2 { }")
     }
 
     #[test]
@@ -689,7 +544,7 @@ mod test {
 
     #[test]
     fn supports_correct_number_of_args() -> Result<(), TypeCheckError> {
-        check("def add (a: u32, b: u32): u32 {a + b} add(1, 2);")
+        check("def add (a: number, b: number): number {a + b} add(1, 2);")
     }
 
     #[test]
@@ -700,7 +555,7 @@ mod test {
     #[test]
     fn type_error_for_too_few_args() {
         expect_err!(
-            "def add (a: u32, b: u32): u32 {a + b} add(1);",
+            "def add (a: number, b: number): number {a + b} add(1);",
             TypeCheckErrorKind::IncorrectNumberOfArgs {
                 expected: 2,
                 given: 1
@@ -711,7 +566,7 @@ mod test {
     #[test]
     fn type_error_for_too_many_args() {
         expect_err!(
-            "def add (a: u32, b: u32): u32 {a + b} add(1, 2, 3);",
+            "def add (a: number, b: number): number {a + b} add(1, 2, 3);",
             TypeCheckErrorKind::IncorrectNumberOfArgs {
                 expected: 2,
                 given: 3
@@ -722,7 +577,7 @@ mod test {
     #[test]
     fn type_error_for_no_args_to_function_with_params() {
         expect_err!(
-            "def f (a: u32) {} f();",
+            "def f (a: number) {} f();",
             TypeCheckErrorKind::IncorrectNumberOfArgs {
                 expected: 1,
                 given: 0
@@ -744,7 +599,7 @@ mod test {
     #[test]
     fn type_error_for_incorrect_number_of_args_in_nested_call() {
         expect_err!(
-            "def add (a: u32, b: u32): u32 {a + b} let x: u32 = add(add(1), 2);",
+            "def add (a: number, b: number): number {a + b} let x: number = add(add(1), 2);",
             TypeCheckErrorKind::IncorrectNumberOfArgs {
                 expected: 2,
                 given: 1
@@ -755,7 +610,7 @@ mod test {
     #[test]
     fn type_error_for_incorrect_number_of_args_inside_function_body() {
         expect_err!(
-            "def f (a: u32): u32 {a} def g (): u32 { f(1, 2) }",
+            "def f (a: number): number {a} def g (): number { f(1, 2) }",
             TypeCheckErrorKind::IncorrectNumberOfArgs {
                 expected: 1,
                 given: 2
@@ -779,7 +634,7 @@ mod test {
     #[test]
     fn supports_struct_access() -> Result<(), TypeCheckError> {
         check(&format!(
-            "{POINT} let p = P {{ x: 1, y: true }}; let a: u32 = p.x; let b: bool = p.y;"
+            "{POINT} let p = P {{ x: 1, y: true }}; let a: number = p.x; let b: bool = p.y;"
         ))
     }
 
@@ -788,11 +643,6 @@ mod test {
         check(&format!(
             "{POINT} let p = P {{ x: 1, y: true }}; p.x = 5; p.y = false;"
         ))
-    }
-
-    #[test]
-    fn supports_struct_field_upcasting() -> Result<(), TypeCheckError> {
-        check("struct P { x: u64 } let a: u8 = 1; let p = P { x: a };")
     }
 
     #[test]
@@ -819,20 +669,20 @@ mod test {
     #[test]
     fn functions_can_be_called_before_definition() -> Result<(), TypeCheckError> {
         check(
-            "def g(p: P): i64 { f(p) } def f(p: P): i64 { p.a } struct P { a: i64, } g(P { a: 1 });",
+            "def g(p: P): number { f(p) } def f(p: P): number { p.a } struct P { a: number, } g(P { a: 1 });",
         )
     }
 
     #[test]
     fn mutually_recursive_functions() -> Result<(), TypeCheckError> {
         check(
-            "def even(n: i64): bool { if n == 0 { return true; } return odd(n - 1); }              def odd(n: i64): bool { if n == 0 { return false; } return even(n - 1); }",
+            "def even(n: number): bool { if n == 0 { return true; } return odd(n - 1); }              def odd(n: number): bool { if n == 0 { return false; } return even(n - 1); }",
         )
     }
 
     #[test]
     fn type_error_for_bad_argument_to_function_defined_later() {
-        expect_mismatch!("def g(): i64 { f(1) } def f(a: bool): i64 { 1 }");
+        expect_mismatch!("def g(): number { f(1) } def f(a: bool): number { 1 }");
     }
 
     #[test]
@@ -853,7 +703,7 @@ mod test {
             TypeCheckErrorKind::TypeMismatch {
                 ref expected,
                 ref got,
-            } if **expected == Type::Int(IntType::U32) && **got == Type::Boolean
+            } if **expected == Type::Number && **got == Type::Boolean
         );
     }
 
@@ -926,7 +776,7 @@ mod test {
     #[test]
     fn type_error_for_self_referential_struct() {
         expect_err!(
-            "struct N { v: i64, next: N }",
+            "struct N { v: number, next: N }",
             TypeCheckErrorKind::RecursiveStruct(ref name) if name == "N"
         );
     }
@@ -934,14 +784,14 @@ mod test {
     #[test]
     fn supports_forward_referenced_struct_by_value() -> Result<(), TypeCheckError> {
         check(
-            "struct A { b: B, } struct B { c: C, } struct C { x: i64, }              let c = C { x: 1 }; let b = B { c: c }; let a = A { b: b }; let x: i64 = a.b.c.x;",
+            "struct A { b: B, } struct B { c: C, } struct C { x: number, }              let c = C { x: 1 }; let b = B { c: c }; let a = A { b: b }; let x: number = a.b.c.x;",
         )
     }
 
     #[test]
     fn supports_forward_referenced_generic_argument_by_value() -> Result<(), TypeCheckError> {
         check(
-            "struct M { n: N<B>, } struct N<T> { v: T, } struct B { x: i64, }              def f(m: M): i64 { return m.n.v.x; }",
+            "struct M { n: N<B>, } struct N<T> { v: T, } struct B { x: number, }              def f(m: M): number { return m.n.v.x; }",
         )
     }
 
@@ -972,12 +822,12 @@ mod test {
 
     #[test]
     fn supports_matching_on_int() -> Result<(), TypeCheckError> {
-        check("let a: u32 = 1; match a { 1 => 1; 2 => { let b = a; } };")
+        check("let a: number = 1; match a { 1 => 1; 2 => { let b = a; } };")
     }
 
     #[test]
     fn type_error_for_match_case_of_wrong_type() {
-        expect_mismatch!("let a: u32 = 1; match a { true => 1; };");
+        expect_mismatch!("let a: number = 1; match a { true => 1; };");
         expect_mismatch!("let a = true; match a { 1 => 1; };");
         expect_mismatch!(format!(
             "{COLOR} let c = Color::Red; match c {{ 1 => 1; }};"
@@ -997,7 +847,7 @@ mod test {
 
     #[test]
     fn type_error_for_error_inside_match_case_block() {
-        expect_mismatch!("let a: u32 = 1; match a { 1 => { let b: bool = 1; } };");
+        expect_mismatch!("let a: number = 1; match a { 1 => { let b: bool = 1; } };");
     }
 
     #[test]
@@ -1026,11 +876,11 @@ mod test {
 
     #[test]
     fn type_error_for_error_inside_catch_all_block() {
-        expect_mismatch!("let a: u32 = 1; match a { 1 => 1; _ => { let b: bool = 1; } };");
+        expect_mismatch!("let a: number = 1; match a { 1 => 1; _ => { let b: bool = 1; } };");
     }
 
     #[test]
     fn type_error_for_wrong_case_type_before_catch_all() {
-        expect_mismatch!("let a: u32 = 1; match a { true => 1; _ => 2; };");
+        expect_mismatch!("let a: number = 1; match a { true => 1; _ => 2; };");
     }
 }

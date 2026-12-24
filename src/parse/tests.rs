@@ -340,22 +340,22 @@ a = 3
 #[test]
 fn parse_function_definition() {
     integration_test!(
-        "def add(a: i32, b: i32) { return a + b; }",
-        "def add(a: i32, b: i32) {return (+ a b)}"
+        "def add(a: number, b: number) { return a + b; }",
+        "def add(a: number, b: number) {return (+ a b)}"
     );
 }
 
 #[test]
 fn parse_function_definition_with_return_type() {
     integration_test!(
-        "def add(a: i32, b: i32): i32 { return a + b; }",
-        "def add(a: i32, b: i32): i32 {return (+ a b)}"
+        "def add(a: number, b: number): number { return a + b; }",
+        "def add(a: number, b: number): number {return (+ a b)}"
     );
 }
 
 #[test]
 fn parse_function_definition_no_args_with_return_type() {
-    integration_test!("def one(): u64 { 1 }", "def one(): u64 {return 1}");
+    integration_test!("def one(): number { 1 }", "def one(): number {return 1}");
 }
 
 #[test]
@@ -377,8 +377,8 @@ fn parse_nested_function_calls() {
 #[test]
 fn parse_function_implicit_return() {
     integration_test!(
-        "def add(a: i32, b: i32) { a + b }",
-        "def add(a: i32, b: i32) {return (+ a b)}"
+        "def add(a: number, b: number) { a + b }",
+        "def add(a: number, b: number) {return (+ a b)}"
     );
 }
 
@@ -505,7 +505,10 @@ a = 1
 
 #[test]
 fn parse_struct_definition() {
-    integration_test!("struct P { x: u32, y: bool }", "struct P {x: u32, y: bool}");
+    integration_test!(
+        "struct P { x: number, y: bool }",
+        "struct P {x: number, y: bool}"
+    );
 }
 
 #[test]
@@ -517,10 +520,13 @@ fn parse_struct_instantiation() {
 
 #[test]
 fn parse_generic_struct_instantiation() {
-    test_parse_expression!("P<u32> { x: 1 }", "P<u32> { x: 1 }");
-    test_parse_expression!("P<u8> {}", "P<u8> {  }");
-    test_parse_expression!("P<N<u8>, N<bool>> { x: 1 }", "P<N<u8>, N<bool>> { x: 1 }");
-    integration_test!("let p = P<u32> { x: 1 };", "let p = P<u32> { x: 1 }");
+    test_parse_expression!("P<number> { x: 1 }", "P<number> { x: 1 }");
+    test_parse_expression!("P<number> {}", "P<number> {  }");
+    test_parse_expression!(
+        "P<N<number>, N<bool>> { x: 1 }",
+        "P<N<number>, N<bool>> { x: 1 }"
+    );
+    integration_test!("let p = P<number> { x: 1 };", "let p = P<number> { x: 1 }");
 }
 
 #[test]
@@ -599,7 +605,7 @@ fn parse_generic_struct_definition() {
 
 #[test]
 fn non_generic_struct_has_no_generics() {
-    let program = parse(lex("struct P { x: u32 }", 0).unwrap()).unwrap();
+    let program = parse(lex("struct P { x: number }", 0).unwrap()).unwrap();
     let StatementOrExpression::Statement(statement) = &program.block.children[0] else {
         panic!("expected a statement, got {program}");
     };
@@ -642,7 +648,7 @@ fn parse_generic_function_definition() {
 #[test]
 fn non_generic_function_has_no_generics() {
     assert_eq!(
-        function_generics("def f(x: u32): u32 { return x; }"),
+        function_generics("def f(x: number): number { return x; }"),
         Vec::<String>::new()
     );
 }
@@ -673,8 +679,8 @@ fn declared_type(code: &str) -> Type {
 #[test]
 fn parse_type_arguments() {
     assert_eq!(
-        declared_type("let n: Node<i64> = x;").to_string(),
-        "Node<i64>"
+        declared_type("let n: Node<number> = x;").to_string(),
+        "Node<number>"
     );
     assert_eq!(
         declared_type("let n: Node<bool> = x;").to_string(),
@@ -685,16 +691,16 @@ fn parse_type_arguments() {
 #[test]
 fn parse_nested_type_arguments() {
     assert_eq!(
-        declared_type("let n: Node<Node<u8>> = x;").to_string(),
-        "Node<Node<u8>>"
+        declared_type("let n: Node<Node<number>> = x;").to_string(),
+        "Node<Node<number>>"
     );
 }
 
 #[test]
 fn parse_type_arguments_in_function_signature() {
     integration_test!(
-        "def f(n: Node<i64>): Node<i64> { return n; }",
-        "def f(n: Node<i64>): Node<i64> {return n}"
+        "def f(n: Node<number>): Node<number> { return n; }",
+        "def f(n: Node<number>): Node<number> {return n}"
     );
 }
 
@@ -712,7 +718,7 @@ fn parse_generic_field_with_type_arguments() {
 
 #[test]
 fn expect_close_angle_in_type_arguments() {
-    let err = parse(lex("let n: Node<i64 = x;", 0).unwrap()).unwrap_err();
+    let err = parse(lex("let n: Node<number = x;", 0).unwrap()).unwrap_err();
     assert!(matches!(err.kind, ParseErrorKind::Expected { expected, .. } if expected == ", or >"));
 }
 

@@ -9,10 +9,9 @@ use crate::{
     error::At,
     type_check::{
         FunctionType, Type, TypeCheckError, TypeCheckErrorKind, TypeScope, check_binary,
-        check_types_expression, check_types_expression_expecting, expect_type, narrow_expression,
-        unify,
+        check_types_expression, check_types_expression_expecting, expect_type, unify,
     },
-    types::{IntType, Span},
+    types::Span,
 };
 
 impl Block {
@@ -220,13 +219,7 @@ impl Assignment {
             }
         };
 
-        if let (Type::Int(e), Type::Int(g)) = (&expected, &got)
-            && e.coerces_to(*g)
-        {
-            narrow_expression(&self.lhs, &got, type_scope);
-            return Ok(());
-        }
-        expect_type(&self.expression, &expected, &got, type_scope)
+        expect_type(&self.expression, &expected, &got)
     }
 
     pub fn resolve_types(&mut self, type_scope: &TypeScope) {
@@ -246,7 +239,7 @@ impl Declaration {
             .clone();
         let declared = match expected {
             Some(expected) => {
-                expect_type(&self.value, &expected, &got, type_scope)?;
+                expect_type(&self.value, &expected, &got)?;
                 expected
             }
             None => got,
@@ -266,27 +259,13 @@ impl Declaration {
 
 impl ForLoop {
     pub fn check_types(&mut self, type_scope: &mut TypeScope) -> Result<(), TypeCheckError> {
-        let start = check_types_expression(&mut self.range.start, type_scope)?.clone();
-        let end = check_types_expression(&mut self.range.end, type_scope)?.clone();
-
-        for (bound, span) in [(&start, self.range.start.span), (&end, self.range.end.span)] {
-            if !bound.is_number_type() {
-                return Err(
-                    TypeCheckErrorKind::mismatch(Type::Int(IntType::I64), bound.clone()).at(span),
-                );
-            }
+        for bound in [&mut self.range.start, &mut self.range.end] {
+            let got = check_types_expression(bound, type_scope)?.clone();
+            expect_type(bound, &Type::Number, &got)?;
         }
 
-        let unified = unify(&start, &end)
-            .or_else(|| unify(&end, &start))
-            .cloned()
-            .ok_or_else(|| {
-                TypeCheckErrorKind::mismatch(start.clone(), end.clone()).at(self.range.end.span)
-            })?;
-
         type_scope.push();
-        self.binding = Some(type_scope.insert(self.ident.clone(), start));
-        type_scope.narrow(&self.ident, unified);
+        self.binding = Some(type_scope.insert(self.ident.clone(), Type::Number));
         let result = self.block.check_types(type_scope).map(|_| ());
         type_scope.pop();
         result
@@ -458,7 +437,7 @@ impl MatchStatement {
         let mut match_type = None;
         for case in &mut self.cases {
             let got = check_types_expression(&mut case.rhs, type_scope)?.clone();
-            expect_type(&case.rhs, &expected, &got, type_scope)?;
+            expect_type(&case.rhs, &expected, &got)?;
             let case_type = case.block.check_types(type_scope)?;
             match_type = Some(match match_type {
                 Some(match_type) => unify_branches(&match_type, &case_type, case.rhs.span)?,
@@ -533,7 +512,7 @@ impl ReturnStatement {
             return Ok(());
         };
         match &self.expr {
-            Some(expr) => expect_type(expr, &expected, &got, type_scope),
+            Some(expr) => expect_type(expr, &expected, &got),
             None if expected == Type::Unit => Ok(()),
             None => Err(TypeCheckErrorKind::mismatch(expected, got).at(self.span)),
         }
@@ -579,7 +558,7 @@ impl Expression {
             ExpressionKind::Unary(op, inner) => {
                 inner.resolve_types(type_scope);
                 match (*op, inner.try_etype()) {
-                    (UnaryOp::Negate, Some(Type::Int(t))) => Some(Type::Int(t.negated())),
+                    (UnaryOp::Negate, Some(t)) => Some(t.clone()),
                     _ => None,
                 }
             }

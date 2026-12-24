@@ -3,7 +3,7 @@ use std::fmt;
 use crate::{
     ast::{AtomType, BinaryOp, IfStatement, MatchStatement, PostfixOp, UnaryOp},
     type_check::Type,
-    types::{NumberType, Span},
+    types::Span,
 };
 
 #[derive(Debug, Clone)]
@@ -151,18 +151,6 @@ impl fmt::Display for ExpressionKind {
             } => write!(f, "{enum_name}::{variant_name}"),
             ExpressionKind::If(if_expression) => write!(f, "{if_expression}"),
             ExpressionKind::Match(match_expression) => write!(f, "{match_expression}"),
-        }
-    }
-}
-
-impl From<(u64, Span)> for Expression {
-    fn from((n, span): (u64, Span)) -> Self {
-        let atom = AtomType::Number(NumberType::Coercible(n));
-        let etype = Type::from(&atom);
-        Self {
-            kind: ExpressionKind::Atom(atom),
-            span,
-            etype: Some(Box::new(etype)),
         }
     }
 }

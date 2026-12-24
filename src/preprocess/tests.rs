@@ -14,9 +14,9 @@ use crate::{
 };
 
 const MATH: &str = "
-def square(n: u32): u32 { n * n }
-def cube(n: u32): u32 { square(n) * n }
-def unrelated(): u32 { 1 }
+def square(n: number): number { n * n }
+def cube(n: number): number { square(n) * n }
+def unrelated(): number { 1 }
 math_top_level();
 ";
 
@@ -111,7 +111,7 @@ fn imports_types_referenced_by_signatures() {
     let lexer = "
 enum Token { Number }
 struct LexerToken { token_type: Token }
-struct Unused { a: u32 }
+struct Unused { a: number }
 def tokenize(path: bool): LexerToken { 0 }
 ";
     let (result, _) = resolve(
@@ -131,7 +131,7 @@ def tokenize(path: bool): LexerToken { 0 }
 fn imports_types_referenced_by_generic_arguments() {
     let parse = "
 struct Node<T> { value: T }
-struct AST { data: u64 }
+struct AST { data: number }
 struct ASTBlock { children: Node<AST> }
 def parse(): ASTBlock { 0 }
 ";
@@ -184,7 +184,7 @@ fn imported_items_come_before_own_code() {
         &[
             (
                 "main.poly",
-                "use math::{square};\ndef own(): u32 { square(3) }",
+                "use math::{square};\ndef own(): number { square(3) }",
             ),
             ("math.poly", MATH),
         ],
@@ -200,7 +200,7 @@ fn imports_struct_used_by_function() {
             ("main.poly", "use shapes::{origin};"),
             (
                 "shapes.poly",
-                "struct Point { x: u32, y: u32 }\ndef origin(): u32 { let p = Point { x: 0, y: 0 }; p.x }",
+                "struct Point { x: number, y: number }\ndef origin(): number { let p = Point { x: 0, y: 0 }; p.x }",
             ),
         ],
     );
@@ -227,7 +227,7 @@ fn modules_resolve_their_own_imports() {
             ("main.poly", "use geometry::{volume};"),
             (
                 "geometry.poly",
-                "use math::{cube};\ndef volume(n: u32): u32 { cube(n) }",
+                "use math::{cube};\ndef volume(n: number): number { cube(n) }",
             ),
             ("math.poly", MATH),
         ],
@@ -241,8 +241,14 @@ fn shared_dependencies_are_included_once() {
         "diamond",
         &[
             ("main.poly", "use a::{fa};\nuse b::{fb};"),
-            ("a.poly", "use math::{square};\ndef fa(): u32 { square(1) }"),
-            ("b.poly", "use math::{square};\ndef fb(): u32 { square(2) }"),
+            (
+                "a.poly",
+                "use math::{square};\ndef fa(): number { square(1) }",
+            ),
+            (
+                "b.poly",
+                "use math::{square};\ndef fb(): number { square(2) }",
+            ),
             ("math.poly", MATH),
         ],
     );
@@ -276,8 +282,8 @@ fn error_for_circular_import() {
         "circular",
         &[
             ("main.poly", "use a::{fa};"),
-            ("a.poly", "use b::{fb};\ndef fa(): u32 { 1 }"),
-            ("b.poly", "use a::{fa};\ndef fb(): u32 { 2 }"),
+            ("a.poly", "use b::{fb};\ndef fa(): number { 1 }"),
+            ("b.poly", "use a::{fa};\ndef fb(): number { 2 }"),
         ],
     );
     assert!(matches!(
@@ -293,7 +299,7 @@ fn error_for_redefining_imported_name() {
         &[
             (
                 "main.poly",
-                "use math::{square};\ndef square(n: u32): u32 { n }",
+                "use math::{square};\ndef square(n: number): number { n }",
             ),
             ("math.poly", MATH),
         ],
@@ -310,8 +316,8 @@ fn error_for_conflicting_imports() {
         "conflict",
         &[
             ("main.poly", "use a::{f};\nuse b::{f};"),
-            ("a.poly", "def f(): u32 { 1 }"),
-            ("b.poly", "def f(): u32 { 2 }"),
+            ("a.poly", "def f(): number { 1 }"),
+            ("b.poly", "def f(): number { 2 }"),
         ],
     );
     assert!(matches!(
@@ -326,7 +332,7 @@ fn errors_in_modules_point_at_module_file() {
         "module_error",
         &[
             ("main.poly", "use bad::{f};"),
-            ("bad.poly", "\ndef f(: u32 { 1 }"),
+            ("bad.poly", "\ndef f(: number { 1 }"),
         ],
     );
     let error = result.unwrap_err();

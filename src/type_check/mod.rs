@@ -6,7 +6,7 @@ mod type_scope;
 
 pub use check_types::{
     check_binary, check_types, check_types_expression, check_types_expression_expecting,
-    expect_type, narrow_expression,
+    expect_type,
 };
 pub use infer_type::unify;
 pub use type_check_error::{TypeCheckError, TypeCheckErrorKind};
@@ -17,7 +17,7 @@ use std::{rc::Rc, str::FromStr};
 
 use crate::{
     ast::{AtomType, EnumDefinition, StructDefinition},
-    types::{IntType, Span},
+    types::Span,
 };
 
 #[derive(Debug, Clone, PartialEq)]
@@ -28,7 +28,7 @@ pub struct FunctionType {
 
 #[derive(Debug, Clone)]
 pub enum Type {
-    Int(IntType),
+    Number,
     Boolean,
     Function(Box<FunctionType>), // Types of args
     Struct(Rc<StructDefinition>),
@@ -42,21 +42,12 @@ pub enum Type {
     Unit,
 }
 
-impl Type {
-    pub fn is_number_type(&self) -> bool {
-        matches!(self, Self::Int(_))
-    }
-}
-
 impl FromStr for Type {
     type Err = String;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        if let Some(int) = IntType::from_name(s) {
-            return Ok(Type::Int(int));
-        }
-
         match s {
+            "number" => Ok(Type::Number),
             "bool" => Ok(Type::Boolean),
             _ => Err(format!("Unknown type: {s}")),
         }
@@ -66,8 +57,9 @@ impl FromStr for Type {
 impl PartialEq for Type {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
-            (Self::Int(a), Self::Int(b)) => a == b,
-            (Self::Boolean, Self::Boolean) | (Self::Unit, Self::Unit) => true,
+            (Self::Number, Self::Number)
+            | (Self::Boolean, Self::Boolean)
+            | (Self::Unit, Self::Unit) => true,
             (Self::Function(a), Self::Function(b)) => a == b,
             (Self::Struct(a), Self::Struct(b)) => a == b,
             (Self::Enum(a), Self::Enum(b)) => a == b,
@@ -124,7 +116,7 @@ impl PartialEq for Type {
 impl fmt::Display for Type {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Type::Int(int) => write!(f, "{int}"),
+            Type::Number => write!(f, "number"),
             Type::Function(_) => write!(f, "fn"),
             Type::Unit => write!(f, "()"),
             Type::Boolean => write!(f, "bool"),
@@ -157,7 +149,7 @@ fn write_generic_name(f: &mut fmt::Formatter<'_>, name: &str, args: &[Type]) -> 
 impl From<&AtomType> for Type {
     fn from(atom_type: &AtomType) -> Self {
         match atom_type {
-            AtomType::Number(n) => Type::Int(n.kind()),
+            AtomType::Number(_) => Type::Number,
             AtomType::Boolean(_) => Type::Boolean,
         }
     }
