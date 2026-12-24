@@ -4,26 +4,29 @@ use crate::{codegen::Aabb, generation::Vertex};
 #[derive(Debug, Clone, PartialEq)]
 pub enum Primitive {
     /// A sphere around the origin with this radius
-    Sphere {
-        radius: f32,
-    },
+    Sphere(Sphere),
     Cuboid(Cuboid),
 }
+
 impl Primitive {
     pub fn get_bounds(&self) -> Aabb {
         match self {
-            Primitive::Sphere { radius } => Aabb {
-                min: Vertex::one().scale(-radius),
-                max: Vertex::one().scale(*radius),
-            },
-            Primitive::Cuboid(Cuboid { x, y, z }) => Aabb {
-                min: Vertex::zero(),
-                max: Vertex {
-                    x: *x,
-                    y: *y,
-                    z: *z,
-                },
-            },
+            Primitive::Sphere(s) => s.get_bounds(),
+            Primitive::Cuboid(c) => c.get_bounds(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Sphere {
+    pub radius: f32,
+}
+
+impl Sphere {
+    pub fn get_bounds(&self) -> Aabb {
+        Aabb {
+            min: Vertex::one().scale(-self.radius),
+            max: Vertex::one().scale(self.radius),
         }
     }
 }
@@ -39,5 +42,24 @@ pub struct Cuboid {
 impl Cuboid {
     pub fn new(x: f32, y: f32, z: f32) -> Self {
         Self { x, y, z }
+    }
+
+    pub fn get_bounds(&self) -> Aabb {
+        Aabb {
+            min: Vertex::zero(),
+            max: Vertex {
+                x: self.x,
+                y: self.y,
+                z: self.z,
+            },
+        }
+    }
+
+    pub fn center(&self) -> Vertex {
+        Vertex {
+            x: self.x / 2.0,
+            y: self.y / 2.0,
+            z: self.z / 2.0,
+        }
     }
 }

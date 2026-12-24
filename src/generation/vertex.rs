@@ -39,6 +39,14 @@ impl Vertex {
             z: self.z * factor,
         }
     }
+
+    pub fn abs(&self) -> Self {
+        Self {
+            x: self.x.abs(),
+            y: self.y.abs(),
+            z: self.z.abs(),
+        }
+    }
 }
 
 impl Add for Vertex {

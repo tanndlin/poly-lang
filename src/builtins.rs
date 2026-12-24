@@ -1,5 +1,5 @@
 use crate::{
-    evaluation::{Cuboid, Primitive, Value},
+    evaluation::{Cuboid, Primitive, Sphere, Value},
     type_check::{FunctionType, Type},
 };
 
@@ -18,9 +18,9 @@ pub const BUILTINS: &[Builtin] = &[
         args: &[Type::Number],
         return_type: Type::Solid,
         call: |args| {
-            Primitive::Sphere {
+            Primitive::Sphere(Sphere {
                 radius: number(args, 0),
-            }
+            })
             .into()
         },
     },

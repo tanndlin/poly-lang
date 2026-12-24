@@ -3,7 +3,7 @@ mod primitive;
 mod scope;
 
 pub use evaluation_error::{EvaluationError, EvaluationErrorKind};
-pub use primitive::{Cuboid, Primitive};
+pub use primitive::{Cuboid, Primitive, Sphere};
 
 use crate::{
     ast::{AtomType, Expression, ExpressionKind, Program, Statement, StatementOrExpression},
@@ -90,7 +90,7 @@ impl Expression {
 #[cfg(test)]
 mod tests {
     use crate::{
-        evaluation::{Cuboid, Primitive, Value},
+        evaluation::{Cuboid, Primitive, Sphere, Value},
         lex::lex,
         parse::parse,
         type_check::check_types,
@@ -107,7 +107,7 @@ mod tests {
         let cuboid = Primitive::Cuboid(Cuboid::new(1.0, 2.5, 3.0));
         assert_eq!(
             compile("export sphere(10);"),
-            Value::Primitive(Primitive::Sphere { radius: 10.0 })
+            Value::Primitive(Primitive::Sphere(Sphere { radius: 10.0 }))
         );
         assert_eq!(
             compile("export box(1, 2.5, 3);"),

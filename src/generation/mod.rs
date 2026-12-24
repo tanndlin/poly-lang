@@ -159,10 +159,13 @@ mod tests {
     use std::collections::HashSet;
 
     use super::*;
-    use crate::{codegen, evaluation::Primitive};
+    use crate::{
+        codegen,
+        evaluation::{Cuboid, Primitive, Sphere},
+    };
 
     fn sphere(radius: f32) -> Object {
-        let Ok(prog) = codegen::generate(&Primitive::Sphere { radius });
+        let Ok(prog) = codegen::generate(&Primitive::Sphere(Sphere { radius }));
         generate(&prog)
     }
 
@@ -205,5 +208,22 @@ mod tests {
             .sum();
         let expected = 4.0 / 3.0 * std::f32::consts::PI * 125.0;
         assert!((volume / expected - 1.0).abs() < 0.1, "{volume}");
+    }
+
+    #[test]
+    fn cuboid_distances() {
+        let cuboid = Primitive::Cuboid(Cuboid::new(2.0, 4.0, 6.0));
+        let Ok(prog) = codegen::generate(&cuboid);
+        for (point, expected) in [
+            ([1.0, 2.0, 3.0], -1.0),   // center
+            ([1.0, 0.5, 3.0], -0.5),   // inside, near a face
+            ([2.0, 2.0, 3.0], 0.0),    // on a face
+            ([1.0, 2.0, 8.0], 2.0),    // outside a face
+            ([5.0, 8.0, 3.0], 5.0),    // outside an edge
+            ([-1.0, -2.0, -2.0], 3.0), // outside a corner
+        ] {
+            let actual = eval_distance(&prog, point);
+            assert!((actual - expected).abs() < 1e-5, "{point:?}: {actual}");
+        }
     }
 }

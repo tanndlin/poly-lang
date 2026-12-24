@@ -10,7 +10,7 @@ pub use codegen_error::{CodegenError, CodegenErrorKind};
 pub use op::Op;
 pub use sdf_program::SDFProgram;
 
-use crate::evaluation::Primitive;
+use crate::evaluation::{Primitive, Sphere};
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Val(pub u32);
@@ -62,16 +62,47 @@ impl Primitive {
     #[allow(clippy::many_single_char_names)]
     fn compile(&self, builder: &mut Builder, [x, y, z]: [Val; 3]) -> Val {
         match self {
-            Primitive::Sphere { radius } => {
+            Primitive::Sphere(Sphere { radius }) => {
                 let xx = builder.push(Op::Mul(x, x));
                 let yy = builder.push(Op::Mul(y, y));
                 let zz = builder.push(Op::Mul(z, z));
                 let s = builder.push(Op::Add(xx, yy));
                 let s = builder.push(Op::Add(s, zz));
                 let len = builder.push(Op::Sqrt(s));
-                builder.sub_const(len, *radius as f32)
+                builder.sub_const(len, *radius)
             }
-            Primitive::Cuboid(_) => todo!(),
+            Primitive::Cuboid(cuboid) => {
+                // TODO: This is for an AABB. Will not work with rotation
+                let c = cuboid.center();
+                // Half-extents. One corner is at the origin, so these equal the center
+                let b = c;
+
+                // q = |p - c| - b, how far outside the box the point is along each axis
+                let [qx, qy, qz] =
+                    [(x, c.x, b.x), (y, c.y, b.y), (z, c.z, b.z)].map(|(p, c, b)| {
+                        let offset = builder.sub_const(p, c);
+                        let abs = builder.push(Op::Abs(offset));
+                        builder.sub_const(abs, b)
+                    });
+                let zero = builder.push(Op::Const(0.0f32.to_bits()));
+
+                // Outside: length(max(q, 0)), the distance to the nearest face, edge or corner
+                let [xx, yy, zz] = [qx, qy, qz].map(|q| {
+                    let q = builder.push(Op::Max(q, zero));
+                    builder.push(Op::Mul(q, q))
+                });
+                let s = builder.push(Op::Add(xx, yy));
+                let s = builder.push(Op::Add(s, zz));
+                let outside = builder.push(Op::Sqrt(s));
+
+                // Inside: min(max(q.x, q.y, q.z), 0), minus the distance to the nearest face
+                let m = builder.push(Op::Max(qx, qy));
+                let m = builder.push(Op::Max(m, qz));
+                let inside = builder.push(Op::Min(m, zero));
+
+                // One of the two is always 0
+                builder.push(Op::Add(outside, inside))
+            }
         }
     }
 }
