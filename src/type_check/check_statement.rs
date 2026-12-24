@@ -3,9 +3,8 @@ use std::{borrow::Cow, collections::HashSet, rc::Rc};
 use crate::{
     ast::{
         AssignOp, Assignment, Block, Declaration, EnumDefinition, Expression, ExpressionKind,
-        ExternDeclaration, ForLoop, FunctionDefinition, IfStatement, MatchStatement,
-        ReturnStatement, Signature, Statement, StatementOrExpression, StructDefinition, UnaryOp,
-        WhileLoop,
+        ForLoop, FunctionDefinition, IfStatement, MatchStatement, ReturnStatement, Signature,
+        Statement, StatementOrExpression, StructDefinition, UnaryOp, WhileLoop,
     },
     error::At,
     type_check::{
@@ -25,9 +24,7 @@ impl Block {
                 block_type = match child {
                     StatementOrExpression::Statement(statement) => {
                         match statement.as_mut() {
-                            Statement::StructDefinition(_)
-                            | Statement::EnumDefinition(_)
-                            | Statement::ExternDeclaration(_) => {}
+                            Statement::StructDefinition(_) | Statement::EnumDefinition(_) => {}
                             Statement::FunctionDefinition(s) => check_function_body(s, type_scope)?,
                             s => s.check_types(type_scope)?,
                         }
@@ -68,12 +65,10 @@ impl Block {
         }
 
         for child in &mut self.children {
-            if let StatementOrExpression::Statement(statement) = child {
-                match statement.as_mut() {
-                    Statement::FunctionDefinition(s) => declare_function(s, type_scope)?,
-                    Statement::ExternDeclaration(s) => declare_extern_function(s, type_scope)?,
-                    _ => {}
-                }
+            if let StatementOrExpression::Statement(statement) = child
+                && let Statement::FunctionDefinition(s) = statement.as_mut()
+            {
+                declare_function(s, type_scope)?;
             }
         }
         Ok(())
@@ -185,7 +180,6 @@ impl Statement {
                 declare_function(s, type_scope)?;
                 check_function_body(s, type_scope)
             }
-            Self::ExternDeclaration(s) => declare_extern_function(s, type_scope),
             Self::StructDefinition(s) => {
                 s.declare(type_scope)?;
                 check_struct(s, type_scope)
@@ -211,7 +205,6 @@ impl Statement {
             | Self::Continue(_)
             | Self::FunctionDefinition(_)
             | Self::StructDefinition(_)
-            | Self::ExternDeclaration(_)
             | Self::EnumDefinition(_) => {}
         }
     }
@@ -343,18 +336,6 @@ fn check_function_body(
     }
 
     Rc::make_mut(def).check_body(type_scope)
-}
-
-fn declare_extern_function(
-    def: &mut Rc<ExternDeclaration>,
-    type_scope: &mut TypeScope,
-) -> Result<(), TypeCheckError> {
-    if !def.signature.generics.is_empty() {
-        type_scope.declare_generic_extern(Rc::clone(def));
-        return Ok(());
-    }
-
-    Rc::make_mut(def).signature.declare(type_scope)
 }
 
 impl Signature {

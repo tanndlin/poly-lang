@@ -3,9 +3,9 @@ use std::{rc::Rc, str::FromStr};
 use crate::{
     ast::{
         Arg, Block, BreakStatement, Case, ContinueStatement, Declaration, EnumDefinition,
-        Expression, ExpressionKind, ExternDeclaration, ForLoop, FunctionDefinition, IfStatement,
-        Import, ImportName, MatchStatement, OperatorType, Range, ReturnStatement, Signature,
-        Statement, StatementOrExpression, StructDefinition, StructField, WhileLoop,
+        Expression, ExpressionKind, ForLoop, FunctionDefinition, IfStatement, Import, ImportName,
+        MatchStatement, OperatorType, Range, ReturnStatement, Signature, Statement,
+        StatementOrExpression, StructDefinition, StructField, WhileLoop,
     },
     lex::LexerAtomType,
     parse::{
@@ -82,7 +82,6 @@ fn parse_statement(tokens: &mut Parser) -> Result<Option<Statement>, ParseError>
         "while" => parse_while_loop(tokens)?.into(),
         "for" => parse_for_loop(tokens)?.into(),
         "def" => Rc::new(parse_function_definition(tokens)?).into(),
-        "extern" => Rc::new(parse_extern_declaration(tokens)?).into(),
         "struct" => Rc::new(parse_struct_definition(tokens)?).into(),
         "enum" => Rc::new(parse_enum_definition(tokens)?).into(),
         "return" => parse_return(tokens)?.into(),
@@ -296,15 +295,6 @@ fn parse_function_definition(tokens: &mut Parser) -> Result<FunctionDefinition, 
     let body = parse_function_body(tokens)?;
 
     Ok(FunctionDefinition { signature, body })
-}
-
-fn parse_extern_declaration(tokens: &mut Parser) -> Result<ExternDeclaration, ParseError> {
-    let span = tokens.expect("extern")?.span;
-    tokens.expect("def")?;
-
-    Ok(ExternDeclaration {
-        signature: parse_signature(tokens, span)?,
-    })
 }
 
 fn parse_signature(tokens: &mut Parser, span: Span) -> Result<Signature, ParseError> {

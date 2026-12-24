@@ -6,7 +6,7 @@ use std::{
 };
 
 use crate::{
-    ast::{ExternDeclaration, FunctionDefinition, StructDefinition},
+    ast::{FunctionDefinition, StructDefinition},
     error::At,
     type_check::{FunctionType, Type, TypeCheckError, TypeCheckErrorKind},
     types::Span,
@@ -18,7 +18,6 @@ pub struct TypeScope {
     bindings: Vec<Type>,
     return_types: Vec<Type>,
     generic_functions: HashMap<usize, GenericFunction>,
-    generic_externs: HashMap<usize, Rc<ExternDeclaration>>,
     function_instances: BTreeMap<String, FunctionInstance>,
     generic_bindings: Vec<HashMap<String, Type>>,
 }
@@ -52,7 +51,6 @@ impl Default for TypeScope {
             bindings: vec![],
             return_types: vec![],
             generic_functions: HashMap::new(),
-            generic_externs: HashMap::new(),
             function_instances: BTreeMap::new(),
             generic_bindings: vec![],
         }
@@ -258,35 +256,6 @@ impl TypeScope {
                 scope_depth: self.scopes.len(),
             },
         );
-    }
-
-    pub fn declare_generic_extern(&mut self, def: Rc<ExternDeclaration>) {
-        let id = self.insert(
-            def.signature.name.clone(),
-            Type::Function(Box::new(def.signature.function_type())),
-        );
-        self.generic_externs.insert(id, def);
-    }
-
-    pub fn generic_extern(&self, id: usize) -> Option<&ExternDeclaration> {
-        self.generic_externs.get(&id).map(AsRef::as_ref)
-    }
-
-    pub fn instantiate_extern(
-        &self,
-        def: &ExternDeclaration,
-        concrete_generics: &[Type],
-    ) -> Result<FunctionType, TypeCheckError> {
-        let mut function_type = def.signature.function_type();
-        for t in function_type
-            .args
-            .iter_mut()
-            .chain([&mut function_type.return_type])
-        {
-            *t = substitute(t, &def.signature.generics, concrete_generics);
-            self.resolve_in_place(t)?;
-        }
-        Ok(function_type)
     }
 
     pub fn generic_template(&self, id: usize) -> Option<&FunctionDefinition> {

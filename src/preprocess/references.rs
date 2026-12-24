@@ -54,9 +54,6 @@ impl StatementOrExpression {
                 Child::Statement(Statement::FunctionDefinition(s)) => {
                     s.signature.references(names);
                 }
-                Child::Statement(Statement::ExternDeclaration(s)) => {
-                    s.signature.references(names);
-                }
                 Child::Statement(Statement::StructDefinition(s)) => {
                     s.fields.references(names);
                 }
