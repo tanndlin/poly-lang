@@ -566,24 +566,6 @@ mod test {
     }
 
     #[test]
-    fn supports_untyped_char_variable_as_char_arg() -> Result<(), TypeCheckError> {
-        check("def f(c: char) {} let c = 'c'; f(c);")
-    }
-
-    #[test]
-    fn untyped_char_declaration_is_char() {
-        let program = checked("let c = 'c';");
-
-        let StatementOrExpression::Statement(statement) = &program.block.children[0] else {
-            panic!("expected a statement");
-        };
-        let Statement::Declaration(declaration) = statement.as_ref() else {
-            panic!("expected a declaration");
-        };
-        assert_eq!(declaration.ident_type, Some(Type::Char));
-    }
-
-    #[test]
     fn shadowed_declaration_keeps_its_own_type() {
         assert_eq!(
             for_loop_variable_type("let i: bool = true; for i in 0..10 { let j: i32 = i; }"),
@@ -750,10 +732,6 @@ mod test {
         expect_err!(
             "for i in true..10 { }",
             TypeCheckErrorKind::TypeMismatch { ref got, .. } if **got == Type::Boolean
-        );
-        expect_err!(
-            "for i in 0..'a' { }",
-            TypeCheckErrorKind::TypeMismatch { ref got, .. } if **got == Type::Char
         );
     }
 

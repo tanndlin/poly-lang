@@ -67,7 +67,6 @@ fn parse_statement(tokens: &mut Parser) -> Result<Option<Statement>, ParseError>
         Token::Op(_)
         | Token::Atom(
             LexerAtomType::Number(_)
-            | LexerAtomType::Char(_)
             | LexerAtomType::Colon
             | LexerAtomType::Comma
             | LexerAtomType::Semicolon,

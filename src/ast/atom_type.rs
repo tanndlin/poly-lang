@@ -3,8 +3,6 @@ use crate::{lex::LexerAtomType, types::NumberType};
 #[derive(Debug, Clone, derive_more::Display)]
 pub enum AtomType {
     Number(NumberType),
-    #[display("'{}'", _0.escape_default())]
-    Char(char),
     Boolean(bool),
 }
 
@@ -15,7 +13,6 @@ impl TryFrom<LexerAtomType> for AtomType {
     fn try_from(atom: LexerAtomType) -> Result<Self, Self::Error> {
         Ok(match atom {
             LexerAtomType::Number(n) => AtomType::Number(n),
-            LexerAtomType::Char(c) => AtomType::Char(c),
             other @ (LexerAtomType::Identifier(_)
             | LexerAtomType::Semicolon
             | LexerAtomType::Comma

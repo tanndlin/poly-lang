@@ -98,12 +98,7 @@ impl References for Type {
                 f.args.references(names);
                 f.return_type.references(names);
             }
-            Type::Int(_)
-            | Type::Char
-            | Type::Boolean
-            | Type::Unit
-            | Type::Unknown
-            | Type::Generic(_) => {}
+            Type::Int(_) | Type::Boolean | Type::Unit | Type::Unknown | Type::Generic(_) => {}
         }
     }
 }

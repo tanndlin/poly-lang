@@ -33,7 +33,7 @@ fn parse_basic_math() {
 fn parse_cast() {
     test_parse_expression!("a as i32", "(a as i32)");
     test_parse_expression!("a + b as i32 * c", "(+ a (* (b as i32) c))");
-    test_parse_expression!("a as i64 as char", "((a as i64) as char)");
+    test_parse_expression!("a as i64 as bool", "((a as i64) as bool)");
     test_parse_expression!("-a as u32", "((- a) as u32)");
     test_parse_expression!("a * b as u32", "(* a (b as u32))");
 }
@@ -513,96 +513,8 @@ a = 1
 }
 
 #[test]
-fn parse_char_literals() {
-    for (input, expected) in [
-        ("'a'", 'a'),
-        ("'Z'", 'Z'),
-        ("'0'", '0'),
-        ("' '", ' '),
-        ("'é'", 'é'),
-        (r"'\n'", '\n'),
-        (r"'\0'", '\0'),
-        (r"'\\'", '\\'),
-        (r"'\''", '\''),
-    ] {
-        let mut tokens = Parser::new(lex(input, 0).unwrap());
-        let expression = parse_expression(&mut tokens, 0).unwrap();
-        assert!(
-            matches!(
-                expression.kind,
-                ExpressionKind::Atom(AtomType::Char(c)) if c == expected
-            ),
-            "{input} parsed as {expression:?}"
-        );
-    }
-}
-
-#[test]
-fn parse_char_expressions() {
-    test_parse_expression!("'a' + 1", "(+ 'a' 1)");
-    test_parse_expression!("c - '0'", "(- c '0')");
-    test_parse_expression!("c == 'z' || c == 'Z'", "(|| (== c 'z') (== c 'Z'))");
-    test_parse_expression!("-'a'", "(- 'a')");
-}
-
-#[test]
-fn parse_char_declaration() {
-    integration_test!("let c: char = 'a';", "let c = 'a'");
-
-    let program = parse(lex("let c: char = 'a';", 0).unwrap()).unwrap();
-    let StatementOrExpression::Statement(statement) = &program.block.children[0] else {
-        panic!("expected a statement, got {program}");
-    };
-    let Statement::Declaration(declaration) = statement.as_ref() else {
-        panic!("expected a declaration, got {statement}");
-    };
-    assert_eq!(declaration.annotation, Some(Type::Char));
-}
-
-#[test]
-fn parse_char_assignment() {
-    integration_test!(
-        "let c: char = 'a'; c = 'x';",
-        "let c = 'a'
-c = 'x'"
-    );
-    integration_test!(
-        "let c: char = 'a'; c += 'a';",
-        "let c = 'a'
-c += 'a'"
-    );
-}
-
-#[test]
-fn parse_char_as_function_arg() {
-    integration_test!("putchar('h');", "putchar('h')");
-    integration_test!(r"f('a', '\n');", r"f('a', '\n')");
-}
-
-#[test]
-fn parse_char_statement() {
-    integration_test!("'a';", "'a'");
-}
-
-#[test]
-fn parse_char_in_if_condition() {
-    integration_test!(
-        "if (c == ';') { a = 1; }",
-        "if (== c ';') {
-a = 1
-}"
-    );
-}
-
-#[test]
-fn expect_char_statement_semicolon() {
-    let err = parse(lex("'a' 'b';", 0).unwrap()).unwrap_err();
-    assert!(matches!(err.kind, ParseErrorKind::Expected { expected, .. } if expected == ";"));
-}
-
-#[test]
 fn parse_struct_definition() {
-    integration_test!("struct P { x: u32, y: char }", "struct P {x: u32, y: char}");
+    integration_test!("struct P { x: u32, y: bool }", "struct P {x: u32, y: bool}");
 }
 
 #[test]
@@ -616,7 +528,7 @@ fn parse_struct_instantiation() {
 fn parse_generic_struct_instantiation() {
     test_parse_expression!("P<u32> { x: 1 }", "P<u32> { x: 1 }");
     test_parse_expression!("P<u8> {}", "P<u8> {  }");
-    test_parse_expression!("P<N<u8>, N<char>> { x: 1 }", "P<N<u8>, N<char>> { x: 1 }");
+    test_parse_expression!("P<N<u8>, N<bool>> { x: 1 }", "P<N<u8>, N<bool>> { x: 1 }");
     integration_test!("let p = P<u32> { x: 1 };", "let p = P<u32> { x: 1 }");
 }
 
@@ -774,8 +686,8 @@ fn parse_type_arguments() {
         "Node<i64>"
     );
     assert_eq!(
-        declared_type("let n: Node<char> = x;").to_string(),
-        "Node<char>"
+        declared_type("let n: Node<bool> = x;").to_string(),
+        "Node<bool>"
     );
 }
 

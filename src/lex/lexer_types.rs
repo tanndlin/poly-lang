@@ -6,7 +6,6 @@ use crate::types::{NumberType, Span, Token};
 pub enum LexerAtomType {
     Number(NumberType),
     Identifier(String),
-    Char(char),
     Semicolon,
     Colon,
     Comma,
@@ -17,7 +16,6 @@ impl fmt::Display for LexerAtomType {
         match self {
             LexerAtomType::Number(n) => write!(f, "{n}"),
             LexerAtomType::Identifier(s) => write!(f, "{s}"),
-            LexerAtomType::Char(c) => write!(f, "'{}'", c.escape_default()),
             LexerAtomType::Semicolon => write!(f, ";"),
             LexerAtomType::Colon => write!(f, ":"),
             LexerAtomType::Comma => write!(f, ","),

@@ -112,7 +112,7 @@ fn imports_types_referenced_by_signatures() {
 enum Token { Number }
 struct LexerToken { token_type: Token }
 struct Unused { a: u32 }
-def tokenize(path: char): LexerToken { 0 }
+def tokenize(path: bool): LexerToken { 0 }
 ";
     let (result, _) = resolve(
         "types",

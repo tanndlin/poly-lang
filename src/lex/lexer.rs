@@ -48,7 +48,6 @@ impl<'a> Lexer<'a> {
         } else {
             self.chars.next();
             Token::Atom(match cur {
-                '\'' => LexerAtomType::Char(self.char()?),
                 ';' => LexerAtomType::Semicolon,
                 ':' => LexerAtomType::Colon,
                 ',' => LexerAtomType::Comma,
@@ -70,35 +69,6 @@ impl<'a> Lexer<'a> {
 
     fn identifier(&mut self) -> &'a str {
         self.chars.eat_while(|c| c.is_alphanumeric() || c == '_')
-    }
-
-    fn char(&mut self) -> Result<char, LexError> {
-        let c = match self.chars.next() {
-            None => return Err(LexErrorKind::MissingClosingCharQuote.at(self.start)),
-            Some('\'') => return Err(LexErrorKind::EmptyChar.at(self.start)),
-            Some('\\') => self.escaped()?,
-            Some(c) => c,
-        };
-
-        match self.chars.next() {
-            Some('\'') => Ok(c),
-            _ => Err(LexErrorKind::MissingClosingCharQuote.at(self.start)),
-        }
-    }
-
-    fn escaped(&mut self) -> Result<char, LexError> {
-        match self
-            .chars
-            .next()
-            .ok_or_else(|| LexErrorKind::MissingClosingCharQuote.at(self.start))?
-        {
-            'n' => Ok('\n'),
-            't' => Ok('\t'),
-            'r' => Ok('\r'),
-            '0' => Ok('\0'),
-            c @ ('\\' | '\'') => Ok(c),
-            c => Err(LexErrorKind::UnknownEscape(c).at(self.start)),
-        }
     }
 
     /// Consumes the longest operator at the front of the input, if there is one
@@ -156,10 +126,6 @@ mod test {
 
     fn num(n: u64) -> Token {
         Token::Atom(LexerAtomType::Number(NumberType::Coercible(n)))
-    }
-
-    fn chr(c: char) -> Token {
-        Token::Atom(LexerAtomType::Char(c))
     }
 
     fn op(op: OperatorType) -> Token {
@@ -416,88 +382,9 @@ mod test {
     }
 
     #[test]
-    fn lex_char() {
-        for c in ['a', 'Z', '7', ' ', '"', 'é'] {
-            assert_eq!(lex(&format!("'{c}'")), [chr(c)]);
-        }
-    }
-
-    #[test]
-    fn lex_char_operator_symbols() {
-        for c in ['+', ';', '/'] {
-            assert_eq!(lex(&format!("'{c}'")), [chr(c)]);
-        }
-    }
-
-    #[test]
-    fn lex_char_escapes() {
-        assert_eq!(lex(r"'\n'"), [chr('\n')]);
-        assert_eq!(lex(r"'\t'"), [chr('\t')]);
-        assert_eq!(lex(r"'\r'"), [chr('\r')]);
-        assert_eq!(lex(r"'\0'"), [chr('\0')]);
-        assert_eq!(lex(r"'\\'"), [chr('\\')]);
-        assert_eq!(lex(r"'\''"), [chr('\'')]);
-    }
-
-    #[test]
-    fn lex_char_in_expression() {
-        assert_eq!(
-            lex("let c = 'x';"),
-            [
-                ident("let"),
-                ident("c"),
-                op(OperatorType::Assign),
-                chr('x'),
-                SEMI,
-            ]
-        );
-    }
-
-    #[test]
-    fn lex_adjacent_chars() {
-        assert_eq!(
-            lex(r"'a''b'=='\''"),
-            [chr('a'), chr('b'), op(OperatorType::Equal), chr('\'')]
-        );
-    }
-
-    #[test]
-    fn lex_char_columns() {
-        let cols: Vec<u32> = tokenize(r"'a' + '\n'")
-            .unwrap()
-            .into_iter()
-            .map(|token| token.span.start.col)
-            .collect();
-        assert_eq!(cols, vec![0, 4, 6]);
-    }
-
-    #[test]
     fn reject_number_too_large() {
         let err = tokenize("99999999999999999999").unwrap_err();
         assert!(matches!(err.kind, LexErrorKind::NumberTooLarge(_)));
-    }
-
-    #[test]
-    fn reject_empty_char() {
-        let err = tokenize("''").unwrap_err();
-        assert!(matches!(err.kind, LexErrorKind::EmptyChar));
-    }
-
-    #[test]
-    fn reject_unterminated_char() {
-        for input in ["'", "'a", r"'\", r"'\n", "'ab'"] {
-            let err = tokenize(input).unwrap_err();
-            assert!(
-                matches!(err.kind, LexErrorKind::MissingClosingCharQuote),
-                "{input}"
-            );
-        }
-    }
-
-    #[test]
-    fn reject_unknown_escape() {
-        let err = tokenize(r"'\q'").unwrap_err();
-        assert!(matches!(err.kind, LexErrorKind::UnknownEscape('q')));
     }
 
     #[test]
@@ -523,11 +410,6 @@ mod test {
             lex("a /= b"),
             [ident("a"), op(OperatorType::DivAssign), ident("b")]
         );
-    }
-
-    #[test]
-    fn lex_comment_markers_in_literals() {
-        assert_eq!(lex("'/' // y"), [chr('/')]);
     }
 
     #[test]

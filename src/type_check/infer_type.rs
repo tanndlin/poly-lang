@@ -10,7 +10,6 @@ pub fn unify<'a>(a: &'a Type, b: &'a Type) -> Option<&'a Type> {
         {
             Some(a)
         }
-        (Type::Char, Type::Int(t)) if t.is_coercible() => Some(&Type::Char),
         (Type::Function(f), _) if f.return_type == *b => Some(b),
         (Type::Unknown, _) => Some(b),
         _ => None,
@@ -354,8 +353,8 @@ mod test {
             Type::Int(IntType::U8)
         );
         assert_eq!(
-            infer_with_node("let n = N<char> { value: 'a' }; n.value;").unwrap(),
-            Type::Char
+            infer_with_node("let n = N<bool> { value: true }; n.value;").unwrap(),
+            Type::Boolean
         );
     }
 

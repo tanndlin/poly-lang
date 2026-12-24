@@ -29,7 +29,6 @@ pub struct FunctionType {
 #[derive(Debug, Clone)]
 pub enum Type {
     Int(IntType),
-    Char,
     Boolean,
     Function(Box<FunctionType>), // Types of args
     Struct(Rc<StructDefinition>),
@@ -54,8 +53,7 @@ impl Type {
             _ if self == casted_type => true,
             (Type::Unknown, _)
             | (_, Type::Unknown)
-            | (Type::Int(_) | Type::Char | Type::Boolean, Type::Int(_) | Type::Char)
-            | (Type::Enum(_), Type::Int(_)) => true,
+            | (Type::Int(_) | Type::Boolean | Type::Enum(_), Type::Int(_)) => true,
             _ => false,
         }
     }
@@ -71,7 +69,6 @@ impl FromStr for Type {
 
         match s {
             "bool" => Ok(Type::Boolean),
-            "char" => Ok(Type::Char),
             _ => Err(format!("Unknown type: {s}")),
         }
     }
@@ -81,8 +78,7 @@ impl PartialEq for Type {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
             (Self::Int(a), Self::Int(b)) => a == b,
-            (Self::Char, Self::Char)
-            | (Self::Boolean, Self::Boolean)
+            (Self::Boolean, Self::Boolean)
             | (Self::Unit, Self::Unit)
             | (Self::Unknown, Self::Unknown) => true,
             (Self::Function(a), Self::Function(b)) => a == b,
@@ -142,7 +138,6 @@ impl fmt::Display for Type {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Type::Int(int) => write!(f, "{int}"),
-            Type::Char => write!(f, "char"),
             Type::Function(_) => write!(f, "fn"),
             Type::Unit => write!(f, "()"),
             Type::Unknown => write!(f, "Unknown"),
@@ -178,7 +173,6 @@ impl From<&AtomType> for Type {
         match atom_type {
             AtomType::Number(n) => Type::Int(n.kind()),
             AtomType::Boolean(_) => Type::Boolean,
-            AtomType::Char(_) => Type::Char,
         }
     }
 }

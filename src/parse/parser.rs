@@ -126,7 +126,7 @@ impl Parser {
             Token::Atom(LexerAtomType::Semicolon) => ";",
             Token::Atom(LexerAtomType::Colon) => ":",
             Token::Atom(LexerAtomType::Comma) => ",",
-            Token::Atom(LexerAtomType::Number(_) | LexerAtomType::Char(_)) => {
+            Token::Atom(LexerAtomType::Number(_)) => {
                 return Err(expected(expected_str, token));
             }
             Token::Op(op) => op.symbol(),
