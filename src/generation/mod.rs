@@ -45,7 +45,7 @@ const NONE: usize = usize::MAX;
 )]
 #[must_use]
 pub fn generate(prog: &SDFProgram) -> Object {
-    let cell_size = 0.1;
+    let cell_size = 0.25;
 
     // Pad by a cell so that there are always points outside the shape
     let mut bounds = prog.bounds.clone();

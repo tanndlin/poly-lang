@@ -5,6 +5,7 @@ use std::{
     io::{IsTerminal, stderr},
     path::Path,
     thread,
+    time::Instant,
 };
 
 use poly_lang::{Emit, compile, diagnostic::Style, generation::generate, source_map::SourceMap};
@@ -35,6 +36,7 @@ fn main() {
 
 fn run(style: &Style) -> Result<(), String> {
     let CliArgs { file, .. } = CliArgs::parse();
+    let start = Instant::now();
 
     let file_as_string = fs::read_to_string(&file)
         .map_err(|e| style.message(format!("could not read {file}: {e}")))?;
@@ -59,5 +61,8 @@ fn run(style: &Style) -> Result<(), String> {
     let object = generate(&ir);
     let obj_path = path.with_extension("obj");
     fs::write(&obj_path, object.to_string())
-        .map_err(|e| style.message(format!("could not write {}: {e}", obj_path.display())))
+        .map_err(|e| style.message(format!("could not write {}: {e}", obj_path.display())))?;
+
+    println!("Wrote {} in {:.2?}", obj_path.display(), start.elapsed());
+    Ok(())
 }
