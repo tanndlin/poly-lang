@@ -1,11 +1,13 @@
 use std::fmt;
 
+#[derive(Clone)]
 pub struct Object {
     pub vertices: Vec<Vertex>,
     /// Each face lists its corners in order, as indices into `vertices` counted from 0.
     pub faces: Vec<Vec<usize>>,
 }
 
+#[derive(Clone)]
 pub struct Vertex {
     pub x: f64,
     pub y: f64,
