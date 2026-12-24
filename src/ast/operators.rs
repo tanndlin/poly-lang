@@ -23,8 +23,6 @@ pub enum BinaryOp {
 pub enum UnaryOp {
     Negate,
     Not,
-    AddressOf,
-    Deref,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -113,8 +111,6 @@ impl TryFrom<OperatorType> for UnaryOp {
         Ok(match op {
             OperatorType::Subtract => UnaryOp::Negate,
             OperatorType::Not => UnaryOp::Not,
-            OperatorType::Reference => UnaryOp::AddressOf,
-            OperatorType::Multiply => UnaryOp::Deref,
             other => return Err(other),
         })
     }
@@ -127,8 +123,6 @@ impl UnaryOp {
         match self {
             UnaryOp::Negate => "-",
             UnaryOp::Not => "!",
-            UnaryOp::AddressOf => "&",
-            UnaryOp::Deref => "*",
         }
     }
 }

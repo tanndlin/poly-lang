@@ -112,7 +112,7 @@ fn imports_types_referenced_by_signatures() {
 enum Token { Number }
 struct LexerToken { token_type: Token }
 struct Unused { a: u32 }
-def tokenize(path: *char): *LexerToken { 0 }
+def tokenize(path: char): LexerToken { 0 }
 ";
     let (result, _) = resolve(
         "types",
@@ -132,8 +132,8 @@ fn imports_types_referenced_by_generic_arguments() {
     let parse = "
 struct Node<T> { value: T }
 struct AST { data: u64 }
-struct ASTBlock { children: *Node<AST> }
-def parse(): *ASTBlock { 0 }
+struct ASTBlock { children: Node<AST> }
+def parse(): ASTBlock { 0 }
 ";
     let (result, _) = resolve(
         "generic_arguments",

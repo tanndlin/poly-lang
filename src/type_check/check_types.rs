@@ -48,18 +48,6 @@ pub fn check_types_expression_expecting<'s>(
             check_types_expression(inner, type_scope)?;
             Ok(Type::Boolean)
         }
-        ExpressionKind::Unary(UnaryOp::AddressOf, inner) => {
-            Ok(check_types_expression(inner, type_scope)?
-                .clone()
-                .pointer_to())
-        }
-        ExpressionKind::Unary(UnaryOp::Deref, inner) => {
-            let inner_span = inner.span;
-            match check_types_expression(inner, type_scope)? {
-                Type::Pointer(pointee) => Ok(type_scope.expand(pointee).into_owned()),
-                other => Err(TypeCheckErrorKind::NotDerefable(other.clone()).at(inner_span)),
-            }
-        }
         ExpressionKind::Unary(UnaryOp::Negate, inner) => {
             Ok(match check_types_expression(inner, type_scope)? {
                 Type::Int(t) => Type::Int(t.negated()),
@@ -221,7 +209,7 @@ fn infer_generics(
 }
 
 /// Infers concrete types for `generics` by matching a parameter type (`expected`) against the
-/// argument's type (`got`), through pointers and struct type arguments. A generic only bound to
+/// argument's type (`got`), through struct type arguments. A generic only bound to
 /// a coercible literal is overwritten by a later, more specific binding.
 fn bind_generics(expected: &Type, got: &Type, generics: &[String], bound: &mut [Option<Type>]) {
     match (expected, got) {
@@ -230,7 +218,6 @@ fn bind_generics(expected: &Type, got: &Type, generics: &[String], bound: &mut [
                 bound[i] = Some(got.clone());
             }
         }
-        (Type::Pointer(e), Type::Pointer(g)) => bind_generics(e, g, generics, bound),
         (
             Type::Named {
                 name,
@@ -369,13 +356,6 @@ pub fn expect_type(
             narrow_expression(expression, expected, type_scope);
             Ok(())
         }
-        (Type::Pointer(to), Type::Pointer(from))
-            if let (Type::Int(to), Type::Int(from)) = (&**to, &**from)
-                && from.coerces_to(*to) =>
-        {
-            narrow_expression(expression, expected, type_scope);
-            Ok(())
-        }
         _ => Err(TypeCheckErrorKind::mismatch(expected.clone(), got.clone()).at(expression.span)),
     }
 }
@@ -386,11 +366,6 @@ pub fn narrow_expression(expression: &Expression, t: &Type, type_scope: &mut Typ
         ExpressionKind::Binary(_, lhs, rhs) => {
             narrow_expression(lhs, t, type_scope);
             narrow_expression(rhs, t, type_scope);
-        }
-        ExpressionKind::Unary(UnaryOp::AddressOf, inner) => {
-            if let Type::Pointer(pointee) = t {
-                narrow_expression(inner, pointee, type_scope);
-            }
         }
         ExpressionKind::Unary(_, inner) | ExpressionKind::Postfix(_, inner) => {
             narrow_expression(inner, t, type_scope);
@@ -929,7 +904,7 @@ mod test {
 
     #[test]
     fn unknown_generic_argument_error_points_at_argument() {
-        let source = "struct N<T> { v: T, } struct B { c: *N<Missing>, }";
+        let source = "struct N<T> { v: T, } struct B { c: N<Missing>, }";
         let error = check(source).unwrap_err();
         assert!(matches!(&error.kind, TypeCheckErrorKind::UnknownType(name) if name == "Missing"));
         assert_eq!(
@@ -1000,107 +975,6 @@ mod test {
     }
 
     #[test]
-    fn type_error_for_accessing_field_of_pointer_names_the_type() {
-        expect_err!(
-            format!("{POINT} let s = P {{ x: 1, y: true }}; let p = &s; p.x;"),
-            TypeCheckErrorKind::NotAStruct(ref name) if name == "*P"
-        );
-    }
-
-    #[test]
-    fn supports_pointer_declaration() -> Result<(), TypeCheckError> {
-        check("let x: i64 = 1; let p: *i64 = &x;")
-    }
-
-    #[test]
-    fn supports_assign_through_pointer() -> Result<(), TypeCheckError> {
-        check("let x: i64 = 1; let p = &x; *p = 2; *p += 3;")
-    }
-
-    #[test]
-    fn supports_assign_through_pointer_to_pointer() -> Result<(), TypeCheckError> {
-        check("let x: i64 = 1; let p = &x; let pp = &p; **pp = 2;")
-    }
-
-    #[test]
-    fn supports_upcasting_through_pointer() -> Result<(), TypeCheckError> {
-        check("let x: u64 = 1; let p = &x; let small: u8 = 2; *p = small;")
-    }
-
-    #[test]
-    fn supports_assign_to_field_through_pointer() -> Result<(), TypeCheckError> {
-        check(&format!(
-            "{POINT} let s = P {{ x: 1, y: true }}; let p = &s; (*p).x = 5; (*p).y = false;"
-        ))
-    }
-
-    #[test]
-    fn supports_increment_through_pointer() -> Result<(), TypeCheckError> {
-        check("let x: i64 = 1; let p = &x; (*p)++;")
-    }
-
-    #[test]
-    fn supports_passing_address_to_function() -> Result<(), TypeCheckError> {
-        check("def inc(p: *i64) { *p = *p + 1; } let x: i64 = 1; inc(&x);")
-    }
-
-    #[test]
-    fn supports_passing_struct_address_to_function() -> Result<(), TypeCheckError> {
-        check(&format!(
-            "{POINT} def set(p: *P) {{ (*p).x = 2; }} let s = P {{ x: 1, y: true }}; set(&s);"
-        ))
-    }
-
-    #[test]
-    fn supports_returning_pointer_arg() -> Result<(), TypeCheckError> {
-        check("def id(p: *i64): *i64 { return p; } let x: i64 = 1; let q: *i64 = id(&x);")
-    }
-
-    #[test]
-    fn supports_address_of_untyped_variable() -> Result<(), TypeCheckError> {
-        check("def f(p: *i64) {} let x = 1; f(&x);")
-    }
-
-    #[test]
-    fn type_error_for_mismatched_pointer_declaration() {
-        expect_mismatch!("let x: u8 = 1; let p: *i64 = &x;");
-        expect_mismatch!("let x: i64 = 1; let p: i64 = &x;");
-    }
-
-    #[test]
-    fn type_error_for_assign_through_pointer_mismatch() {
-        expect_mismatch!("let x: bool = true; let p = &x; *p = 2;");
-        expect_mismatch!("let x: i64 = 1; let p = &x; *p = true;");
-    }
-
-    #[test]
-    fn type_error_for_downcasting_through_pointer() {
-        expect_mismatch!("let x: u8 = 1; let p = &x; let big: u64 = 2; *p = big;");
-    }
-
-    #[test]
-    fn type_error_for_field_through_pointer_mismatch() {
-        expect_mismatch!(format!(
-            "{POINT} let s = P {{ x: 1, y: true }}; let p = &s; (*p).y = 1;"
-        ));
-    }
-
-    #[test]
-    fn type_error_for_passing_wrong_pointer_type() {
-        expect_mismatch!("def f(p: *i64) {} let x: u8 = 1; f(&x);");
-        expect_mismatch!("def f(p: *i64) {} let x: i64 = 1; f(x);");
-        expect_mismatch!("def f(p: i64) {} let x: i64 = 1; f(&x);");
-    }
-
-    #[test]
-    fn type_error_for_deref_assign_to_non_pointer() {
-        expect_err!(
-            "let x: i64 = 1; *x = 2;",
-            TypeCheckErrorKind::NotDerefable(_)
-        );
-    }
-
-    #[test]
     fn type_error_for_duplicate_struct_definition() {
         expect_err!(
             format!("{POINT} {POINT}"),
@@ -1116,28 +990,12 @@ mod test {
         );
     }
 
-    const NODE: &str = "struct N { v: i64, next: *N, children: **N }";
-
     #[test]
-    fn supports_self_referential_struct_pointers() -> Result<(), TypeCheckError> {
-        check(&format!(
-            "{NODE} let b = N {{ v: 2, next: 0 as *N, children: 0 as **N }};              let a = N {{ v: 1, next: &b, children: 0 as **N }};              let x: i64 = (*a.next).v;              let n: N = *a.next;              (*a.next).next = &a;"
-        ))
-    }
-
-    #[test]
-    fn type_error_for_self_referential_struct_without_pointer() {
+    fn type_error_for_self_referential_struct() {
         expect_err!(
             "struct N { v: i64, next: N }",
             TypeCheckErrorKind::RecursiveStruct(ref name) if name == "N"
         );
-    }
-
-    #[test]
-    fn supports_forward_referenced_struct_pointers() -> Result<(), TypeCheckError> {
-        check(
-            "struct A { b: *B, v: i64, } struct B { a: *A, w: i64, }              let b = B { a: 0 as *A, w: 7 }; let a = A { b: &b, v: 1 };              b.a = &a; let x: i64 = (*(*a.b).a).v + (*a.b).w;",
-        )
     }
 
     #[test]
@@ -1160,14 +1018,7 @@ mod test {
     }
 
     #[test]
-    fn supports_struct_as_generic_argument_behind_pointer() -> Result<(), TypeCheckError> {
-        check(
-            "struct Cell<T> { value: T, } struct Node { v: i64, items: *Cell<Node>, }              def f(n: Node): i64 { return (*n.items).value.v; }",
-        )
-    }
-
-    #[test]
-    fn type_error_for_mutually_recursive_structs_without_pointer() {
+    fn type_error_for_mutually_recursive_structs() {
         for source in [
             "struct A { b: B, } struct B { a: A, }",
             "struct A { b: B, } struct B { c: C, } struct C { a: A, }",
@@ -1175,33 +1026,6 @@ mod test {
         ] {
             expect_err!(source, TypeCheckErrorKind::RecursiveStruct(_));
         }
-    }
-
-    #[test]
-    fn type_error_for_unknown_field_through_self_referential_pointer() {
-        expect_err!(
-            format!("{NODE} let a = N {{ v: 1, next: 0 as *N, children: 0 as **N }}; (*a.next).z;"),
-            TypeCheckErrorKind::NoSuchField { ref field_name, .. } if field_name == "z"
-        );
-    }
-
-    #[test]
-    fn type_error_for_assigning_wrong_pointer_to_self_referential_field() {
-        expect_mismatch!(format!(
-            "{NODE} {POINT} let p = P {{ x: 1, y: true }};              let a = N {{ v: 1, next: 0 as *N, children: 0 as **N }}; a.next = &p;"
-        ));
-    }
-
-    #[test]
-    fn type_error_for_assigning_other_instance_to_generic_self_referential_field() {
-        expect_mismatch!(
-            "struct L<T> { value: T, next: *L<T>, } let a: *L<u8> = calloc(1, 9); let b: *L<i64> = calloc(1, 16); (*a).next = b;"
-        );
-    }
-
-    #[test]
-    fn type_error_for_comparing_pointer_to_number() {
-        expect_mismatch!("let p: *u8 = malloc(1); let a = p != 0;");
     }
 
     const COLOR: &str = "enum Color { Red, Green, Blue, } enum Shape { Circle, Square, }";

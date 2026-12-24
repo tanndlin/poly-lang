@@ -234,7 +234,6 @@ mod test {
             ("%=", ModAssign),
             ("++", Increment),
             ("--", Decrement),
-            ("->", Arrow),
         ] {
             assert_eq!(lex(input), [op(expected)], "{input}");
         }
@@ -506,30 +505,6 @@ mod test {
         assert!(tokenize("a | b").is_err());
     }
 
-    fn lex_symbols(input: &str) -> Vec<String> {
-        tokenize(input)
-            .unwrap()
-            .into_iter()
-            .map(|token| token.token_type.to_string())
-            .collect()
-    }
-
-    #[test]
-    fn lex_address_of() {
-        assert_eq!(lex_symbols("&x"), ["&", "x"]);
-        assert_eq!(lex_symbols("& x"), ["&", "x"]);
-        assert_eq!(
-            lex_symbols("f(&x, &y)"),
-            ["f", "(", "&", "x", ",", "&", "y", ")"]
-        );
-    }
-
-    #[test]
-    fn lex_logical_and_is_greedy_over_address_of() {
-        assert_eq!(lex_symbols("a && b"), ["a", "&&", "b"]);
-        assert_eq!(lex_symbols("a && &b"), ["a", "&&", "&", "b"]);
-    }
-
     #[test]
     fn lex_comments() {
         assert_eq!(lex("// nothing here"), []);
@@ -563,12 +538,5 @@ mod test {
             .map(|token| (token.span.start.line, token.span.start.col))
             .collect();
         assert_eq!(spans, vec![(1, 2), (3, 1)]);
-    }
-
-    #[test]
-    fn lex_deref() {
-        assert_eq!(lex_symbols("*p"), ["*", "p"]);
-        assert_eq!(lex_symbols("**pp"), ["*", "*", "pp"]);
-        assert_eq!(lex_symbols("(*p).age"), ["(", "*", "p", ")", ".", "age"]);
     }
 }

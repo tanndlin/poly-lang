@@ -245,8 +245,8 @@ mod test {
     fn resolves_struct_type_names() {
         for code in [
             "struct P { a: i64, } def f(p: P): i64 { return 1; } f;",
-            "struct P { a: i64, } def f(p: *P): *P { return p; } f;",
-            "struct P { a: i64, } struct Q { p: P, ptr: *P, } let q: *Q = 0 as *Q; q;",
+            "struct P { a: i64, } def f(p: P): P { return p; } f;",
+            "struct P { a: i64, } struct Q { p: P, } let q: Q = Q { p: P { a: 1 } }; q;",
         ] {
             let result = infer_last(code);
             assert!(result.is_ok(), "expected Ok for {code}, got {result:?}");
@@ -255,20 +255,18 @@ mod test {
 
     #[test]
     fn resolved_struct_type_is_the_definition() {
-        let Type::Pointer(inner) = infer_last("struct P { a: i64, } 0 as *P;").unwrap() else {
-            panic!("expected a pointer");
-        };
-        assert!(matches!(*inner, Type::Struct(def) if def.name == "P"));
+        let inferred = infer_last("struct P { a: i64, } P { a: 1 };").unwrap();
+        assert!(matches!(inferred, Type::Struct(def) if def.name == "P"));
     }
 
     #[test]
     fn type_error_for_unknown_type() {
         for code in [
             "def f(p: P): i64 { return 1; } f;",
-            "def f(): *P { return 0; } f;",
+            "def f(): P { return 0; } f;",
             "struct Q { p: P, } 1;",
             "let x = 1; let y: x = 1; y;",
-            "0 as *P;",
+            "0 as P;",
         ] {
             let result = infer_last(code);
             assert!(
@@ -286,23 +284,17 @@ mod test {
 
     #[test]
     fn generic_struct_fields_take_type_argument() {
-        let Type::Pointer(inner) =
-            infer_last("struct N<T> { value: T, ptr: *T, next: *N<T>, } 0 as *N<i64>;").unwrap()
-        else {
-            panic!("expected a pointer");
+        let inferred = infer_last("struct N<T> { value: T, } N<i64> { value: 1 };").unwrap();
+        let Type::Struct(def) = inferred else {
+            panic!("expected a struct, got {inferred}");
         };
-        let Type::Struct(def) = *inner else {
-            panic!("expected a struct, got {inner}");
-        };
-        let concrete = Type::Int(IntType::I64);
-        assert_eq!(def.fields[0].ftype, concrete);
-        assert_eq!(def.fields[1].ftype, concrete.pointer_to());
+        assert_eq!(def.fields[0].ftype, Type::Int(IntType::I64));
     }
 
     #[test]
     fn generic_does_not_leak_out_of_struct() {
         for code in [
-            "struct N<T> { value: T, } 0 as *T;",
+            "struct N<T> { value: T, } let x: T = 1; x;",
             "struct N<T> { value: T, } struct M { value: T, } 1;",
             "struct N<T> { value: T, } def f(t: T): i64 { return 1; } f;",
         ] {
@@ -335,7 +327,7 @@ mod test {
         );
     }
 
-    const NODE: &str = "struct N<T> { value: T, next: *N<T>, } ";
+    const NODE: &str = "struct N<T> { value: T, } ";
 
     fn infer_with_node(code: &str) -> Result<Type, TypeCheckError> {
         infer_last(&format!("{NODE}{code}"))
@@ -354,31 +346,23 @@ mod test {
     #[test]
     fn generic_field_takes_type_argument() {
         assert_eq!(
-            infer_with_node("let n: *N<i64> = calloc(1, 16); (*n).value;").unwrap(),
+            infer_with_node("let n = N<i64> { value: 1 }; n.value;").unwrap(),
             Type::Int(IntType::I64)
         );
         assert_eq!(
-            infer_with_node("let n: *N<u8> = calloc(1, 9); (*n).value;").unwrap(),
+            infer_with_node("let n = N<u8> { value: 1 }; n.value;").unwrap(),
             Type::Int(IntType::U8)
         );
         assert_eq!(
-            infer_with_node("let n: *N<*char> = calloc(1, 16); (*n).value;").unwrap(),
-            Type::Char.pointer_to()
-        );
-    }
-
-    #[test]
-    fn generic_self_reference_keeps_type_argument() {
-        assert_eq!(
-            infer_with_node("let n: *N<u8> = calloc(1, 9); (*(*n).next).value;").unwrap(),
-            Type::Int(IntType::U8)
+            infer_with_node("let n = N<char> { value: 'a' }; n.value;").unwrap(),
+            Type::Char
         );
     }
 
     #[test]
     fn generic_field_takes_struct_type_argument() {
         let result = infer_with_node(
-            "struct Tok { kind: u8, } let n: *N<Tok> = calloc(1, 9); (*n).value.kind;",
+            "struct Tok { kind: u8, } let n = N<Tok> { value: Tok { kind: 1 } }; n.value.kind;",
         );
         assert_eq!(result.unwrap(), Type::Int(IntType::U8));
     }
@@ -386,7 +370,7 @@ mod test {
     #[test]
     fn generic_struct_as_function_arg() {
         let result = infer_with_node(
-            "struct Tok { kind: u8, } def push(n: *N<Tok>, v: Tok) { (*n).value = v; } push;",
+            "struct Tok { kind: u8, } def push(n: N<Tok>, v: Tok) { n.value = v; } push;",
         );
         assert!(result.is_ok(), "{result:?}");
     }
@@ -394,7 +378,8 @@ mod test {
     #[test]
     fn nested_type_arguments() {
         assert_eq!(
-            infer_with_node("let n: *N<*N<u8>> = calloc(1, 16); (*(*n).value).value;").unwrap(),
+            infer_with_node("let n = N<N<u8>> { value: N<u8> { value: 1 } }; n.value.value;")
+                .unwrap(),
             Type::Int(IntType::U8)
         );
     }
@@ -402,30 +387,28 @@ mod test {
     #[test]
     fn type_mismatch_assigning_to_generic_field() {
         let result = infer_with_node(
-            "struct Tok { kind: u8, } let n: *N<i64> = calloc(1, 16); let t = Tok { kind: 1 }; (*n).value = t; 1;",
+            "struct Tok { kind: u8, } let n = N<i64> { value: 1 }; let t = Tok { kind: 1 }; n.value = t; 1;",
         );
         assert!(is_mismatch(&result), "{result:?}");
     }
 
     #[test]
     fn different_instantiations_are_different_types() {
-        let result = infer_with_node(
-            "let a: *N<i64> = calloc(1, 16); let b: *N<u8> = calloc(1, 9); a = b; 1;",
-        );
+        let result =
+            infer_with_node("let a = N<i64> { value: 1 }; let b = N<u8> { value: 1 }; a = b; 1;");
         assert!(is_mismatch(&result), "{result:?}");
     }
 
     #[test]
     fn same_instantiations_are_the_same_type() {
-        let result = infer_with_node(
-            "let a: *N<i64> = calloc(1, 16); let b: *N<i64> = calloc(1, 16); a = b; 1;",
-        );
+        let result =
+            infer_with_node("let a = N<i64> { value: 1 }; let b = N<i64> { value: 2 }; a = b; 1;");
         assert!(result.is_ok(), "{result:?}");
     }
 
     #[test]
     fn type_error_for_unknown_type_argument() {
-        let result = infer_with_node("let n: *N<Q> = calloc(1, 16); n;");
+        let result = infer_with_node("let n: N<Q> = 1; n;");
         assert!(
             matches!(
                 &result,
@@ -441,127 +424,21 @@ mod test {
     #[test]
     fn type_error_for_wrong_number_of_type_arguments() {
         for code in [
-            "let n: *N<i64, u8> = calloc(1, 16); n;",
-            "struct P { a: i64, } let p: *P<i64> = calloc(1, 8); p;",
+            "let n: N<i64, u8> = 1; n;",
+            "struct P { a: i64, } let p: P<i64> = 1; p;",
         ] {
             let result = infer_with_node(code);
-            assert!(
-                result.is_err(),
-                "expected an error for {code}, got {result:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn infers_address_of_type() {
-        assert_eq!(
-            infer_last("let x: i64 = 1; &x;").unwrap(),
-            Type::Int(IntType::I64).pointer_to()
-        );
-        assert_eq!(
-            infer_last("let c: char = 'a'; &c;").unwrap(),
-            Type::Char.pointer_to()
-        );
-        assert_eq!(
-            infer_last("let x: u8 = 1; let p = &x; &p;").unwrap(),
-            Type::Int(IntType::U8).pointer_to().pointer_to()
-        );
-    }
-
-    #[test]
-    fn infers_address_of_struct_type() {
-        let Type::Pointer(inner) =
-            infer_last("struct P { a: u8, } let s = P { a: 1 }; &s;").unwrap()
-        else {
-            panic!("expected a pointer");
-        };
-        assert!(matches!(*inner, Type::Struct(def) if def.name == "P"));
-    }
-
-    #[test]
-    fn infers_address_of_field_type() {
-        assert_eq!(
-            infer_last("struct P { a: u8, } let s = P { a: 1 }; &s.a;").unwrap(),
-            Type::Int(IntType::U8).pointer_to()
-        );
-    }
-
-    #[test]
-    fn infers_deref_type() {
-        assert_eq!(
-            infer_last("let x: u8 = 1; let p = &x; *p;").unwrap(),
-            Type::Int(IntType::U8)
-        );
-        assert_eq!(
-            infer_last("let s: *char = malloc(4); *s;").unwrap(),
-            Type::Char
-        );
-        assert_eq!(
-            infer_last("let x: i64 = 1; let p = &x; let pp = &p; **pp;").unwrap(),
-            Type::Int(IntType::I64)
-        );
-        assert_eq!(
-            infer_last("let x: u32 = 1; *&x;").unwrap(),
-            Type::Int(IntType::U32)
-        );
-    }
-
-    #[test]
-    fn infers_field_type_through_deref() {
-        assert_eq!(
-            infer_last(
-                "struct P { a: u8, b: bool, } let s = P { a: 1, b: true }; let p = &s; (*p).b;"
-            )
-            .unwrap(),
-            Type::Boolean
-        );
-    }
-
-    #[test]
-    fn infers_deref_of_pointer_arg() {
-        assert_eq!(
-            infer_last("def f(p: *u32): u32 { return *p; } let x: u32 = 1; f(&x);").unwrap(),
-            Type::Int(IntType::U32)
-        );
-    }
-
-    #[test]
-    fn struct_pointer_is_not_a_struct_argument() {
-        assert_eq!(
-            infer_last(
-                "struct P { a: u8, } def f(p: *P): u8 { return (*p).a; } let s = P { a: 1 }; f(&s);"
-            )
-            .unwrap(),
-            Type::Int(IntType::U8)
-        );
-    }
-
-    #[test]
-    fn type_error_for_deref_of_non_pointer() {
-        for code in [
-            "let x: i64 = 1; *x;",
-            "let b = true; *b;",
-            "struct P { a: u8, } let s = P { a: 1 }; *s;",
-            "let x: i64 = 1; let p = &x; **p;",
-        ] {
-            let result = infer_last(code);
             assert!(
                 matches!(
                     result,
                     Err(TypeCheckError {
-                        kind: TypeCheckErrorKind::NotDerefable(_),
+                        kind: TypeCheckErrorKind::IncorrectNumberOfGenerics { .. },
                         ..
                     })
                 ),
-                "expected NotDerefable for {code}, got {result:?}"
+                "expected IncorrectNumberOfGenerics for {code}, got {result:?}"
             );
         }
-    }
-
-    #[test]
-    fn type_error_for_field_access_through_non_struct_pointer() {
-        let result = infer_last("let x: i64 = 1; let p = &x; (*p).a;");
-        assert!(result.is_err(), "expected an error, got {result:?}");
     }
 
     #[test]
@@ -689,7 +566,7 @@ mod test {
     fn generic_function_infers_type_argument_from_struct() {
         assert_eq!(
             infer_with_node(
-                "def first<T>(n: *N<T>): T { return (*n).value; } let n: *N<u32> = calloc(1, 12); first(n);"
+                "def first<T>(n: N<T>): T { return n.value; } let n = N<u32> { value: 1 }; first(n);"
             )
             .unwrap(),
             Type::Int(IntType::U32)
@@ -717,7 +594,7 @@ mod test {
     fn generic_function_resolves_type_parameter_in_body() {
         assert_eq!(
             infer_with_node(
-                "def make<T>(v: T): *N<T> { let n: *N<T> = calloc(1, 9); (*n).value = v; return n; } let b: u8 = 1; (*make(b)).value;"
+                "def make<T>(v: T): N<T> { let n: N<T> = N<T> { value: v }; return n; } let b: u8 = 1; let m = make(b); m.value;"
             )
             .unwrap(),
             Type::Int(IntType::U8)
@@ -757,9 +634,9 @@ mod test {
     fn generic_function_instance_name_is_a_valid_label() {
         assert_eq!(
             defined_functions(&format!(
-                "{NODE}def first<T>(n: *N<T>): T {{ return (*n).value; }} let n: *N<*N<u8>> = calloc(1, 16); first(n);"
+                "{NODE}def first<T>(n: N<T>): T {{ return n.value; }} let n = N<N<u8>> {{ value: N<u8> {{ value: 1 }} }}; first(n);"
             )),
-            vec!["first", "first___N_u8_"]
+            vec!["first", "first__N_u8_"]
         );
     }
 
@@ -787,7 +664,7 @@ mod test {
     fn generic_inferred_from_declared_return_type() {
         assert_eq!(
             defined_functions(&format!(
-                "{NODE}def make<T>(): *N<T> {{ return calloc(1, 16); }} let n: *N<u8> = make();"
+                "{NODE}def make<T>(): N<T> {{ let n: N<T> = make(); return n; }} let n: N<u8> = make();"
             )),
             vec!["make", "make__u8"]
         );

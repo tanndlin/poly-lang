@@ -580,12 +580,6 @@ impl Expression {
                 inner.resolve_types(type_scope);
                 match (*op, inner.try_etype()) {
                     (UnaryOp::Negate, Some(Type::Int(t))) => Some(Type::Int(t.negated())),
-                    (UnaryOp::AddressOf, Some(t)) => Some(t.clone().pointer_to()),
-                    (UnaryOp::Deref, Some(Type::Pointer(pointee)))
-                        if !matches!(**pointee, Type::Named { .. }) =>
-                    {
-                        Some(Type::clone(pointee))
-                    }
                     _ => None,
                 }
             }

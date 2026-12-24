@@ -94,7 +94,6 @@ impl References for Type {
             }
             Type::Struct(s) => names.push(s.name.clone()),
             Type::Enum(e) => names.push(e.name.clone()),
-            Type::Pointer(inner) => inner.references(names),
             Type::Function(f) => {
                 f.args.references(names);
                 f.return_type.references(names);

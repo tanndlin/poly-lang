@@ -50,7 +50,6 @@ pub enum TypeCheckErrorKind {
     UnknownType(String),
     CannotInferGeneric(String),
     RecursiveStruct(String),
-    NotDerefable(Type),
     SignedIntoUnsigned(Type),
     BranchTypeMismatch {
         expected: Box<Type>,
@@ -142,11 +141,7 @@ impl fmt::Display for TypeCheckErrorKind {
             Self::DuplicateIdentifiers(ident) => write!(f, "Identifier ({ident}) already exists"),
             Self::UnknownType(name) => write!(f, "Unknown type ({name})"),
             Self::CannotInferGeneric(name) => write!(f, "Cannot infer generic type {name}"),
-            Self::RecursiveStruct(name) => write!(
-                f,
-                "Recursive struct ({name}) has infinite size; use (*{name}) instead"
-            ),
-            Self::NotDerefable(t) => write!(f, "Type: ({t}) cannot be dereferenced"),
+            Self::RecursiveStruct(name) => write!(f, "Recursive struct ({name}) has infinite size"),
             Self::SignedIntoUnsigned(t) => {
                 write!(f, "Cannot coerce signed int into unsigned int ({t})")
             }

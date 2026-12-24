@@ -34,7 +34,6 @@ pub enum Type {
     Function(Box<FunctionType>), // Types of args
     Struct(Rc<StructDefinition>),
     Enum(Rc<EnumDefinition>),
-    Pointer(Box<Type>),
     Named {
         name: String,
         concrete_generics: Vec<Type>,
@@ -46,10 +45,6 @@ pub enum Type {
 }
 
 impl Type {
-    pub fn pointer_to(self) -> Type {
-        Type::Pointer(Box::new(self))
-    }
-
     pub fn is_number_type(&self) -> bool {
         matches!(self, Self::Int(_))
     }
@@ -60,11 +55,7 @@ impl Type {
             (Type::Unknown, _)
             | (_, Type::Unknown)
             | (Type::Int(_) | Type::Char | Type::Boolean, Type::Int(_) | Type::Char)
-            | (Type::Enum(_), Type::Int(_))
-            | (Type::Pointer(_), Type::Pointer(_)) => true,
-            (Type::Pointer(_), Type::Int(int)) | (Type::Int(int), Type::Pointer(_)) => {
-                int.size() == 8
-            }
+            | (Type::Enum(_), Type::Int(_)) => true,
             _ => false,
         }
     }
@@ -79,15 +70,9 @@ impl FromStr for Type {
         }
 
         match s {
-            "bool" => return Ok(Type::Boolean),
-            "char" => return Ok(Type::Char),
-            _ => {}
-        }
-
-        if let Some(inner) = s.strip_prefix('*') {
-            Ok(Type::from_str(inner)?.pointer_to())
-        } else {
-            Err(format!("Unknown type: {s}"))
+            "bool" => Ok(Type::Boolean),
+            "char" => Ok(Type::Char),
+            _ => Err(format!("Unknown type: {s}")),
         }
     }
 }
@@ -103,7 +88,6 @@ impl PartialEq for Type {
             (Self::Function(a), Self::Function(b)) => a == b,
             (Self::Struct(a), Self::Struct(b)) => a == b,
             (Self::Enum(a), Self::Enum(b)) => a == b,
-            (Self::Pointer(a), Self::Pointer(b)) => a == b,
             (
                 Self::Named {
                     name: a,
@@ -162,7 +146,6 @@ impl fmt::Display for Type {
             Type::Function(_) => write!(f, "fn"),
             Type::Unit => write!(f, "()"),
             Type::Unknown => write!(f, "Unknown"),
-            Type::Pointer(t) => write!(f, "*{t}"),
             Type::Boolean => write!(f, "bool"),
             Type::Struct(def) => write_generic_name(f, &def.name, &def.concrete_generics),
             Type::Enum(def) => write!(f, "{}", def.name),

@@ -100,9 +100,6 @@ fn parse_expression_at_depth(
             let op =
                 UnaryOp::try_from(op).map_err(|op| expected_at("expression", op, token.span))?;
             let rhs = parse_expression_with(tokens, UnaryOp::BINDING_POWER, allow_struct)?;
-            if op == UnaryOp::AddressOf && !rhs.is_place() {
-                return Err(ParseErrorKind::NotAddressable(rhs.to_string()).at(rhs.span));
-            }
             Expression::new(ExpressionKind::unary(op, rhs), token.span)
         }
     };
@@ -113,18 +110,14 @@ fn parse_expression_at_depth(
             break;
         };
 
-        if let OperatorType::Dot | OperatorType::Arrow = op {
+        if let OperatorType::Dot = op {
             const ACCESS_BINDING_POWER: u8 = 13;
             if ACCESS_BINDING_POWER < min_bp {
                 break;
             }
 
-            let is_arrow = matches!(op, OperatorType::Arrow);
             tokens.next_nested()?;
             let span = lhs.span;
-            if is_arrow {
-                lhs = Expression::new(ExpressionKind::unary(UnaryOp::Deref, lhs), span);
-            }
             if !lhs.is_place() {
                 return Err(ParseErrorKind::NotAddressable(lhs.to_string()).at(span));
             }
@@ -323,8 +316,7 @@ fn starts_generic_struct_instantiation(tokens: &Parser) -> bool {
                     );
                 }
             }
-            Token::Op(OperatorType::Multiply)
-            | Token::Atom(LexerAtomType::Identifier(_) | LexerAtomType::Comma) => {}
+            Token::Atom(LexerAtomType::Identifier(_) | LexerAtomType::Comma) => {}
             _ => return false,
         }
         i += 1;

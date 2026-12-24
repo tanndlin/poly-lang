@@ -246,11 +246,6 @@ pub fn parse_type(tokens: &mut Parser) -> Result<Type, ParseError> {
 
 pub fn parse_type_with_span(tokens: &mut Parser) -> Result<(Type, Span), ParseError> {
     let tok = tokens.next_or_eof("type")?;
-    if let Token::Op(OperatorType::Multiply) = tok.token_type {
-        let (inner, span) = parse_type_with_span(tokens)?;
-        return Ok((inner.pointer_to(), span));
-    }
-
     let span = tok.span;
     let Token::Atom(LexerAtomType::Identifier(type_name)) = tok.token_type else {
         return Err(expected("type", tok));

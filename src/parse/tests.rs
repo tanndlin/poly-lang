@@ -33,9 +33,7 @@ fn parse_basic_math() {
 fn parse_cast() {
     test_parse_expression!("a as i32", "(a as i32)");
     test_parse_expression!("a + b as i32 * c", "(+ a (* (b as i32) c))");
-    test_parse_expression!("p as *char", "(p as *char)");
     test_parse_expression!("a as i64 as char", "((a as i64) as char)");
-    test_parse_expression!("*p as u32", "((* p) as u32)");
     test_parse_expression!("-a as u32", "((- a) as u32)");
     test_parse_expression!("a * b as u32", "(* a (b as u32))");
 }
@@ -604,10 +602,7 @@ fn expect_char_statement_semicolon() {
 
 #[test]
 fn parse_struct_definition() {
-    integration_test!(
-        "struct P { x: u32, y: *char }",
-        "struct P {x: u32, y: *char}"
-    );
+    integration_test!("struct P { x: u32, y: char }", "struct P {x: u32, y: char}");
 }
 
 #[test]
@@ -620,8 +615,8 @@ fn parse_struct_instantiation() {
 #[test]
 fn parse_generic_struct_instantiation() {
     test_parse_expression!("P<u32> { x: 1 }", "P<u32> { x: 1 }");
-    test_parse_expression!("P<*u8> {}", "P<*u8> {  }");
-    test_parse_expression!("P<N<u8>, *N<*u8>> { x: 1 }", "P<N<u8>, *N<*u8>> { x: 1 }");
+    test_parse_expression!("P<u8> {}", "P<u8> {  }");
+    test_parse_expression!("P<N<u8>, N<char>> { x: 1 }", "P<N<u8>, N<char>> { x: 1 }");
     integration_test!("let p = P<u32> { x: 1 };", "let p = P<u32> { x: 1 }");
 }
 
@@ -642,14 +637,6 @@ fn parse_struct_access() {
     test_parse_expression!("p.x", "p.x");
     test_parse_expression!("p.x + p.y", "(+ p.x p.y)");
     test_parse_expression!("foo(p.x)", "foo(p.x)");
-}
-
-#[test]
-fn parse_arrow_access() {
-    test_parse_expression!("p->x", "(* p).x");
-    test_parse_expression!("p->next->x", "(* (* p).next).x");
-    test_parse_expression!("a.p->x", "(* a.p).x");
-    integration_test!("p->x = 3;", "(* p).x = 3");
 }
 
 #[test]
@@ -689,7 +676,7 @@ fn expect_field_name_in_struct_access() {
 
 #[test]
 fn parse_generic_struct_definition() {
-    let program = parse(lex("struct N<T> { value: T, next: *N }", 0).unwrap()).unwrap();
+    let program = parse(lex("struct N<T> { value: T, next: N }", 0).unwrap()).unwrap();
     let StatementOrExpression::Statement(statement) = &program.block.children[0] else {
         panic!("expected a statement, got {program}");
     };
@@ -787,58 +774,54 @@ fn parse_type_arguments() {
         "Node<i64>"
     );
     assert_eq!(
-        declared_type("let n: *Node<i64> = x;").to_string(),
-        "*Node<i64>"
-    );
-    assert_eq!(
-        declared_type("let n: *Node<*char> = x;").to_string(),
-        "*Node<*char>"
+        declared_type("let n: Node<char> = x;").to_string(),
+        "Node<char>"
     );
 }
 
 #[test]
 fn parse_nested_type_arguments() {
     assert_eq!(
-        declared_type("let n: *Node<*Node<u8>> = x;").to_string(),
-        "*Node<*Node<u8>>"
+        declared_type("let n: Node<Node<u8>> = x;").to_string(),
+        "Node<Node<u8>>"
     );
 }
 
 #[test]
 fn parse_type_arguments_in_function_signature() {
     integration_test!(
-        "def f(n: *Node<i64>): *Node<i64> { return n; }",
-        "def f(n: *Node<i64>): *Node<i64> {return n}"
+        "def f(n: Node<i64>): Node<i64> { return n; }",
+        "def f(n: Node<i64>): Node<i64> {return n}"
     );
 }
 
 #[test]
 fn parse_type_arguments_in_cast() {
-    test_parse_expression!("p as *Node<i64>", "(p as *Node<i64>)");
-    test_parse_expression!("p as *Node<i64> == q", "(== (p as *Node<i64>) q)");
+    test_parse_expression!("p as Node<i64>", "(p as Node<i64>)");
+    test_parse_expression!("p as Node<i64> == q", "(== (p as Node<i64>) q)");
 }
 
 #[test]
 fn parse_generic_field_with_type_arguments() {
-    let program = parse(lex("struct N<T> { value: T, next: *N<T> }", 0).unwrap()).unwrap();
+    let program = parse(lex("struct N<T> { value: T, next: N<T> }", 0).unwrap()).unwrap();
     let StatementOrExpression::Statement(statement) = &program.block.children[0] else {
         panic!("expected a statement, got {program}");
     };
     let Statement::StructDefinition(def) = statement.as_ref() else {
         panic!("expected a struct definition, got {statement}");
     };
-    assert_eq!(def.fields[1].ftype.to_string(), "*N<T>");
+    assert_eq!(def.fields[1].ftype.to_string(), "N<T>");
 }
 
 #[test]
 fn expect_close_angle_in_type_arguments() {
-    let err = parse(lex("let n: *Node<i64 = x;", 0).unwrap()).unwrap_err();
+    let err = parse(lex("let n: Node<i64 = x;", 0).unwrap()).unwrap_err();
     assert!(matches!(err.kind, ParseErrorKind::Expected { expected, .. } if expected == ", or >"));
 }
 
 #[test]
 fn expect_type_in_type_arguments() {
-    let err = parse(lex("let n: *Node<> = x;", 0).unwrap()).unwrap_err();
+    let err = parse(lex("let n: Node<> = x;", 0).unwrap()).unwrap_err();
     assert!(
         matches!(err.kind, ParseErrorKind::Expected { expected, .. } if expected == "type"),
         "{err:?}"
@@ -880,92 +863,14 @@ fn parse_import_errors() {
 }
 
 #[test]
-fn parse_address_of() {
-    test_parse_expression!("&x", "(& x)");
-    test_parse_expression!("&p.name", "(& p.name)");
-    test_parse_expression!("f(&x, &y)", "f((& x), (& y))");
-}
-
-#[test]
-fn parse_deref() {
-    test_parse_expression!("*p", "(* p)");
-    test_parse_expression!("**pp", "(* (* pp))");
-    test_parse_expression!("*&x", "(* (& x))");
-}
-
-#[test]
-fn parse_deref_binds_tighter_than_infix() {
-    test_parse_expression!("*p + 1", "(+ (* p) 1)");
-    test_parse_expression!("a * *p", "(* a (* p))");
-    test_parse_expression!("*a * *b", "(* (* a) (* b))");
-    test_parse_expression!("*p == *q", "(== (* p) (* q))");
-}
-
-#[test]
-fn parse_deref_mixed_with_prefix_ops() {
-    test_parse_expression!("-*p", "(- (* p))");
-    test_parse_expression!("!*p", "(! (* p))");
-}
-
-#[test]
-fn parse_field_access_through_deref() {
-    test_parse_expression!("(*p).name", "(* p).name");
-    test_parse_expression!("(*p).age + 1", "(+ (* p).age 1)");
-    test_parse_expression!("&(*p).age", "(& (* p).age)");
-}
-
-#[test]
 fn parse_chained_field_access() {
     test_parse_expression!("q.p.a", "q.p.a");
-    test_parse_expression!("(*r).p.a", "(* r).p.a");
-    test_parse_expression!("*p.x", "(* p.x)");
 }
 
 #[test]
 fn reject_field_access_on_non_place() {
     assert!(parse(lex("f().a;", 0).unwrap()).is_err());
     assert!(parse(lex("(a + b).a;", 0).unwrap()).is_err());
-}
-
-#[test]
-fn parse_deref_as_function_arg() {
-    test_parse_expression!("f(1, *p)", "f(1, (* p))");
-}
-
-#[test]
-fn parse_assign_through_deref() {
-    integration_test!("*p = 1;", "(* p) = 1");
-    integration_test!("**pp = 1;", "(* (* pp)) = 1");
-    integration_test!("*p = *q;", "(* p) = (* q)");
-}
-
-#[test]
-fn parse_compound_assign_through_deref() {
-    integration_test!("*p += 1;", "(* p) += 1");
-}
-
-#[test]
-fn parse_assign_to_field_through_deref() {
-    integration_test!("(*p).age = 2;", "(* p).age = 2");
-}
-
-#[test]
-fn parse_increment_through_deref() {
-    integration_test!("(*p)++;", "(++ (* p))");
-}
-
-#[test]
-fn parse_pointer_declarations() {
-    integration_test!("let p = &x;", "let p = (& x)");
-    integration_test!("let p: *i64 = &x;", "let p = (& x)");
-    integration_test!("let y = *p;", "let y = (* p)");
-}
-
-#[test]
-fn reject_address_of_non_place() {
-    assert!(parse(lex("&1;", 0).unwrap()).is_err());
-    assert!(parse(lex("&(a + b);", 0).unwrap()).is_err());
-    assert!(parse(lex("&f();", 0).unwrap()).is_err());
 }
 
 fn is_too_deep(input: &str) -> bool {

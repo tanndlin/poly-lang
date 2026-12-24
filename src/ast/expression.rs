@@ -25,9 +25,7 @@ impl Expression {
     pub fn is_place(&self) -> bool {
         matches!(
             self.kind,
-            ExpressionKind::Variable { .. }
-                | ExpressionKind::StructAccess { .. }
-                | ExpressionKind::Unary(UnaryOp::Deref, _)
+            ExpressionKind::Variable { .. } | ExpressionKind::StructAccess { .. }
         )
     }
 

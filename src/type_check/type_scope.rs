@@ -143,11 +143,6 @@ impl TypeScope {
                 }
                 _ => Err(TypeCheckErrorKind::UnknownType(name.clone()).at(*span)),
             },
-            Type::Pointer(inner) if self.mentions_placeholder(inner) => Ok(Cow::Borrowed(t)),
-            Type::Pointer(inner) => Ok(match self.resolve(inner)? {
-                Cow::Borrowed(_) => Cow::Borrowed(t),
-                Cow::Owned(inner) => Cow::Owned(inner.pointer_to()),
-            }),
             _ => Ok(Cow::Borrowed(t)),
         }
     }
@@ -158,23 +153,6 @@ impl TypeScope {
             *t = resolved;
         }
         Ok(())
-    }
-
-    fn mentions_placeholder(&self, t: &Type) -> bool {
-        match t {
-            Type::Named {
-                name,
-                concrete_generics,
-                ..
-            } => {
-                matches!(self.lookup(name), Some(Type::Named { .. }))
-                    || concrete_generics
-                        .iter()
-                        .any(|generic| self.mentions_placeholder(generic))
-            }
-            Type::Pointer(inner) => self.mentions_placeholder(inner),
-            _ => false,
-        }
     }
 
     pub fn check_for_recursion(
@@ -203,13 +181,6 @@ impl TypeScope {
         }
         parent_structs.remove(&def.name);
         Ok(())
-    }
-
-    pub fn expand<'t>(&self, t: &'t Type) -> Cow<'t, Type> {
-        match t {
-            Type::Named { .. } => self.resolve(t).unwrap_or(Cow::Borrowed(t)),
-            _ => Cow::Borrowed(t),
-        }
     }
 
     /// Copies `def` with its generics replaced by `concrete_generics` in every field.
@@ -336,13 +307,13 @@ fn mangle_instance_name(name: &str, concrete_generics: &[Type]) -> String {
         "{name}__{}",
         concrete_generics
             .iter()
-            .map(|t| t.to_string().replace(['*', '<', '>', ',', ' '], "_"))
+            .map(|t| t.to_string().replace(['<', '>', ',', ' '], "_"))
             .collect::<Vec<_>>()
             .join("_")
     )
 }
 
-/// Replaces each generic in `t` with its concrete type, through pointers and type arguments.
+/// Replaces each generic in `t` with its concrete type, through type arguments.
 fn substitute(t: &Type, generics: &[String], concrete_generics: &[Type]) -> Type {
     match t {
         Type::Generic(name) | Type::Named { name, .. }
@@ -362,7 +333,6 @@ fn substitute(t: &Type, generics: &[String], concrete_generics: &[Type]) -> Type
                 .map(|arg| substitute(arg, generics, concrete_generics))
                 .collect(),
         },
-        Type::Pointer(inner) => substitute(inner, generics, concrete_generics).pointer_to(),
         _ => t.clone(),
     }
 }
