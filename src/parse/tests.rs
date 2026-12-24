@@ -1193,16 +1193,6 @@ fn parse_enum_variant() {
 }
 
 #[test]
-fn parse_null_literal() {
-    let mut tokens = Parser::new(lex("null", 0).unwrap());
-    let expression = parse_expression(&mut tokens, 0).unwrap();
-    assert!(
-        matches!(expression.kind, ExpressionKind::Atom(AtomType::Null)),
-        "{expression:?}"
-    );
-}
-
-#[test]
 fn parse_match_with_catch_all() {
     let program = parse(lex("match a { 1 => b; _ => c; };", 0).unwrap()).unwrap();
     let StatementOrExpression::Expression(expression) = &program.block.children[0] else {

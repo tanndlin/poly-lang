@@ -103,7 +103,6 @@ impl References for Type {
             | Type::Char
             | Type::Boolean
             | Type::Unit
-            | Type::Null
             | Type::Unknown
             | Type::Generic(_) => {}
         }

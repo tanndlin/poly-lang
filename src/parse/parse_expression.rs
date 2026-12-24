@@ -202,10 +202,6 @@ fn parse_identifier_or_function_call_or_struct(
         ));
     }
 
-    if s == "null" {
-        return Ok(Expression::new(ExpressionKind::Atom(AtomType::Null), span));
-    }
-
     Ok(match tokens.peek().map(|t| &t.token_type) {
         Some(Token::Op(OperatorType::OpenParen)) => parse_function_call(tokens, s, span)?,
         Some(Token::Op(OperatorType::OpenCurly)) if allow_struct => {

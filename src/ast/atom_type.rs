@@ -6,8 +6,6 @@ pub enum AtomType {
     #[display("'{}'", _0.escape_default())]
     Char(char),
     Boolean(bool),
-    #[display("null")]
-    Null,
     #[display("\"{}\"", _0.escape_default())]
     String(String),
 }

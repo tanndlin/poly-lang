@@ -397,7 +397,7 @@ pub fn expect_type(
 ) -> Result<(), TypeCheckError> {
     match (expected, got) {
         _ if expected == got => Ok(()),
-        (Type::Unknown, _) | (_, Type::Unknown) | (Type::Pointer(_), Type::Null) => Ok(()),
+        (Type::Unknown, _) | (_, Type::Unknown) => Ok(()),
         (Type::Int(to), Type::Int(from)) if from.widens_to(*to) => Ok(()),
         (Type::Int(to), Type::Int(from)) if from.coerces_to(*to) => {
             narrow_expression(expression, expected, type_scope);
@@ -1249,22 +1249,6 @@ mod test {
         expect_mismatch!(
             "struct L<T> { value: T, next: *L<T>, } let a: *L<u8> = calloc(1, 9); let b: *L<i64> = calloc(1, 16); (*a).next = b;"
         );
-    }
-
-    #[test]
-    fn supports_comparing_pointer_to_null() -> Result<(), TypeCheckError> {
-        check("let p: *u8 = malloc(1); let a = p != null; let b = null == p;")
-    }
-
-    #[test]
-    fn supports_assigning_null_to_pointer() -> Result<(), TypeCheckError> {
-        check("struct N { next: *N, } let n = N { next: null }; let p: *u8 = null; p = null;")
-    }
-
-    #[test]
-    fn type_error_for_null_as_int() {
-        expect_mismatch!("let a: u64 = null;");
-        expect_mismatch!("let a: u64 = 1; let b = a == null;");
     }
 
     #[test]

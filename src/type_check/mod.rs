@@ -35,7 +35,6 @@ pub enum Type {
     Struct(Rc<StructDefinition>),
     Enum(Rc<EnumDefinition>),
     Pointer(Box<Type>),
-    Null,
     Named {
         name: String,
         concrete_generics: Vec<Type>,
@@ -62,7 +61,7 @@ impl Type {
             | (_, Type::Unknown)
             | (Type::Int(_) | Type::Char | Type::Boolean, Type::Int(_) | Type::Char)
             | (Type::Enum(_), Type::Int(_))
-            | (Type::Pointer(_) | Type::Null, Type::Pointer(_)) => true,
+            | (Type::Pointer(_), Type::Pointer(_)) => true,
             (Type::Pointer(_), Type::Int(int)) | (Type::Int(int), Type::Pointer(_)) => {
                 int.size() == 8
             }
@@ -100,7 +99,6 @@ impl PartialEq for Type {
             (Self::Char, Self::Char)
             | (Self::Boolean, Self::Boolean)
             | (Self::Unit, Self::Unit)
-            | (Self::Null, Self::Null)
             | (Self::Unknown, Self::Unknown) => true,
             (Self::Function(a), Self::Function(b)) => a == b,
             (Self::Struct(a), Self::Struct(b)) => a == b,
@@ -165,7 +163,6 @@ impl fmt::Display for Type {
             Type::Unit => write!(f, "()"),
             Type::Unknown => write!(f, "Unknown"),
             Type::Pointer(t) => write!(f, "*{t}"),
-            Type::Null => write!(f, "null"),
             Type::Boolean => write!(f, "bool"),
             Type::Struct(def) => write_generic_name(f, &def.name, &def.concrete_generics),
             Type::Enum(def) => write!(f, "{}", def.name),
@@ -199,7 +196,6 @@ impl From<&AtomType> for Type {
             AtomType::Number(n) => Type::Int(n.kind()),
             AtomType::String(_) => Type::Char.pointer_to(),
             AtomType::Boolean(_) => Type::Boolean,
-            AtomType::Null => Type::Null,
             AtomType::Char(_) => Type::Char,
         }
     }

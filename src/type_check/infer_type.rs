@@ -4,8 +4,7 @@ pub fn unify<'a>(a: &'a Type, b: &'a Type) -> Option<&'a Type> {
     match (a, b) {
         _ if a == b => Some(a),
         (Type::Int(from), Type::Int(to)) if from.widens_to(*to) => Some(b),
-        (Type::Int(_), Type::Int(IntType::Coercible) | Type::Boolean)
-        | (Type::Pointer(_), Type::Null) => Some(a),
+        (Type::Int(_), Type::Int(IntType::Coercible) | Type::Boolean) => Some(a),
         (Type::Int(t), Type::Int(IntType::CoercibleNegative))
             if t.is_signed() && *t != IntType::Coercible =>
         {
@@ -775,8 +774,8 @@ mod test {
     #[test]
     fn recursive_generic_function() {
         assert_eq!(
-            infer_with_node(
-                "def len<T>(n: *N<T>): i64 { if n == null { return 0; } return 1 + len((*n).next); } let n: *N<u8> = calloc(1, 9); len(n);"
+            infer_last(
+                "def count<T>(x: T, n: i64): i64 { if n == 0 { return 0; } return 1 + count(x, n - 1); } let a: u8 = 1; count(a, 3);"
             )
             .unwrap(),
             Type::Int(IntType::I64)
