@@ -7,7 +7,8 @@ pub use primitive::{Cuboid, Primitive, Sphere};
 
 use crate::{
     ast::{
-        AtomType, BinaryOp, Expression, ExpressionKind, Program, Statement, StatementOrExpression,
+        AssignOp, Assignment, AtomType, BinaryOp, Expression, ExpressionKind, Program, Statement,
+        StatementOrExpression,
     },
     builtins::Builtin,
     error::At,
@@ -42,8 +43,12 @@ impl StatementOrExpression {
         match self {
             StatementOrExpression::Statement(statement) => match statement.as_ref() {
                 Statement::Export(export) => export.value.evaluate(scope).map(Some),
-                Statement::Assignment(_) => todo!(),
-                Statement::Declaration(_) => todo!(),
+                Statement::Assignment(assignment) => assignment.evaluate(scope).map(|()| None),
+                Statement::Declaration(d) => {
+                    let value = d.value.evaluate(scope)?;
+                    scope.insert(d.ident.clone(), value);
+                    Ok(None)
+                }
                 Statement::ForLoop(_) => todo!(),
                 Statement::FunctionDefinition(_) => todo!(),
                 Statement::StructDefinition(_) => todo!(),
@@ -58,6 +63,49 @@ impl StatementOrExpression {
                 Ok(None)
             }
         }
+    }
+}
+
+impl Assignment {
+    pub fn evaluate(&self, scope: &mut Scope) -> Result<(), EvaluationError> {
+        let ExpressionKind::Variable { name } = &self.lhs.kind else {
+            todo!("assign to a struct field");
+        };
+
+        let value = match self.op {
+            AssignOp::Assign => self.expression.evaluate(scope)?,
+            AssignOp::Compound(op) => {
+                let current = self.lhs.evaluate(scope)?;
+                evaluate_binary(op, current, self.expression.evaluate(scope)?)
+            }
+        };
+
+        let variable = scope
+            .lookup_mut(name)
+            .ok_or_else(|| EvaluationErrorKind::NotAVariable(name.clone()).at(self.lhs.span))?;
+        *variable = value;
+        Ok(())
+    }
+}
+
+fn evaluate_binary(op: BinaryOp, lhs: Value, rhs: Value) -> Value {
+    match (lhs, rhs) {
+        (Value::Number(a), Value::Number(b)) => match op {
+            BinaryOp::Add => a + b,
+            BinaryOp::Subtract => a - b,
+            BinaryOp::Multiply => a * b,
+            BinaryOp::Divide => a / b,
+            BinaryOp::Modulo => a % b,
+            _ => todo!("{op} on numbers"),
+        }
+        .into(),
+        (Value::Primitive(a), Value::Primitive(b)) => match op {
+            BinaryOp::Union => Primitive::Union(Box::new(a), Box::new(b)),
+            BinaryOp::Intersection => Primitive::Intersection(Box::new(a), Box::new(b)),
+            _ => unreachable!("{op} on solids was rejected by the type checker"),
+        }
+        .into(),
+        _ => unreachable!("mixed operands were rejected by the type checker"),
     }
 }
 
@@ -76,17 +124,14 @@ impl Expression {
             }
             ExpressionKind::Atom(AtomType::Number(n)) => Ok(Value::Number(*n)),
             ExpressionKind::Atom(_) => todo!(),
-            ExpressionKind::Variable { .. } => todo!(),
+            ExpressionKind::Variable { name } => scope
+                .lookup(name)
+                .cloned()
+                .ok_or_else(|| EvaluationErrorKind::NotAVariable(name.clone()).at(self.span)),
             ExpressionKind::Binary(op, lhs, rhs) => {
-                match (op, lhs.evaluate(scope)?, rhs.evaluate(scope)?) {
-                    (BinaryOp::Union, Value::Primitive(a), Value::Primitive(b)) => {
-                        Ok(Primitive::Union(Box::new(a), Box::new(b)).into())
-                    }
-                    (BinaryOp::Intersection, Value::Primitive(a), Value::Primitive(b)) => {
-                        Ok(Primitive::Intersection(Box::new(a), Box::new(b)).into())
-                    }
-                    _ => todo!(),
-                }
+                let lhs = lhs.evaluate(scope)?;
+                let rhs = rhs.evaluate(scope)?;
+                Ok(evaluate_binary(*op, lhs, rhs))
             }
             ExpressionKind::Unary(_, _) => todo!(),
             ExpressionKind::Postfix(_, _) => todo!(),
@@ -143,5 +188,58 @@ mod tests {
                 Box::new(Primitive::Cuboid(Cuboid::new(1.0, 2.0, 3.0))),
             ))
         );
+    }
+
+    fn sphere(radius: f32) -> Value {
+        Value::Primitive(Primitive::Sphere(Sphere { radius }))
+    }
+
+    #[test]
+    fn declares_variables() {
+        assert_eq!(compile("let s = sphere(10); export s;"), sphere(10.0));
+        assert_eq!(
+            compile("let r: number = 2; let d = r * 3 + 1; export sphere(d);"),
+            sphere(7.0)
+        );
+        assert_eq!(
+            compile("let b = box(1, 2, 3); let s = sphere(4); export b | s;"),
+            compile("export box(1, 2, 3) | sphere(4);")
+        );
+    }
+
+    #[test]
+    fn redeclaring_can_use_old_value() {
+        assert_eq!(
+            compile("let r = 1; let r = r + 1; export sphere(r);"),
+            sphere(2.0)
+        );
+    }
+
+    #[test]
+    fn assigns_variables() {
+        assert_eq!(
+            compile("let r = 1; r = r + 4; export sphere(r);"),
+            sphere(5.0)
+        );
+        // Values are copied, so `s` keeps the old radius
+        assert_eq!(
+            compile("let r = 1; let s = sphere(r); r = 2; export s;"),
+            sphere(1.0)
+        );
+        assert_eq!(
+            compile("let s = sphere(1); s = s | sphere(2); export s;"),
+            compile("export sphere(1) | sphere(2);")
+        );
+    }
+
+    #[test]
+    fn compound_assigns() {
+        for (op, expected) in [("+", 9.0), ("-", 5.0), ("*", 14.0), ("/", 3.5), ("%", 1.0)] {
+            assert_eq!(
+                compile(&format!("let r = 7; r {op}= 2; export sphere(r);")),
+                sphere(expected),
+                "{op}="
+            );
+        }
     }
 }
