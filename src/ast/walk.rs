@@ -51,8 +51,7 @@ impl Walk for Expression {
         match &self.kind {
             ExpressionKind::Atom(_)
             | ExpressionKind::Variable { .. }
-            | ExpressionKind::EnumVariant { .. }
-            | ExpressionKind::SizeOf(_) => {}
+            | ExpressionKind::EnumVariant { .. } => {}
             ExpressionKind::Binary(_, l, r) | ExpressionKind::Index(l, r) => {
                 l.visit(f);
                 r.visit(f);

@@ -263,18 +263,6 @@ mod test {
     }
 
     #[test]
-    fn infers_sizeof_as_coercible() {
-        assert_eq!(
-            infer_last("sizeof(u8);").unwrap(),
-            Type::Int(IntType::Coercible)
-        );
-        assert_eq!(
-            infer_last("let n: u32 = 3; n * sizeof(u64);").unwrap(),
-            Type::Int(IntType::U32)
-        );
-    }
-
-    #[test]
     fn type_error_for_unknown_type() {
         for code in [
             "def f(p: P): i64 { return 1; } f;",
@@ -282,7 +270,6 @@ mod test {
             "struct Q { p: P, } 1;",
             "let x = 1; let y: x = 1; y;",
             "0 as *P;",
-            "sizeof(P);",
         ] {
             let result = infer_last(code);
             assert!(
@@ -739,7 +726,7 @@ mod test {
     fn generic_function_resolves_type_parameter_in_body() {
         assert_eq!(
             infer_with_node(
-                "def make<T>(v: T): *N<T> { let n: *N<T> = calloc(1, sizeof(N<T>)); (*n).value = v; return n; } let b: u8 = 1; (*make(b)).value;"
+                "def make<T>(v: T): *N<T> { let n: *N<T> = calloc(1, 9); (*n).value = v; return n; } let b: u8 = 1; (*make(b)).value;"
             )
             .unwrap(),
             Type::Int(IntType::U8)

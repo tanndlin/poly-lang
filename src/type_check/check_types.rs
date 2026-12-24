@@ -72,10 +72,6 @@ pub fn check_types_expression_expecting<'s>(
         }
         ExpressionKind::Index(lhs, rhs) => check_index(span, lhs, rhs, type_scope),
         ExpressionKind::Cast(lhs, casted_type) => check_cast(span, lhs, casted_type, type_scope),
-        ExpressionKind::SizeOf(sized_type) => {
-            type_scope.resolve_in_place(sized_type)?;
-            Ok(Type::Int(IntType::Coercible))
-        }
         ExpressionKind::StructInstantiation {
             struct_type_name,
             concrete_generics,

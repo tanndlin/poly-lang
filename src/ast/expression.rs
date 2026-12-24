@@ -64,7 +64,6 @@ pub enum ExpressionKind {
     FunctionCall(String, Vec<Expression>),
     Index(Box<Expression>, Box<Expression>),
     Cast(Box<Expression>, Type),
-    SizeOf(Type),
     StructInstantiation {
         struct_type_name: String,
         concrete_generics: Vec<Type>,
@@ -133,7 +132,6 @@ impl fmt::Display for ExpressionKind {
             ExpressionKind::Cast(expression, cast_type) => {
                 write!(f, "({expression} as {cast_type})")
             }
-            ExpressionKind::SizeOf(t) => write!(f, "sizeof({t})"),
             ExpressionKind::StructInstantiation {
                 struct_type_name,
                 concrete_generics,

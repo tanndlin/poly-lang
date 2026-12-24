@@ -640,7 +640,6 @@ impl Expression {
             }
             ExpressionKind::Variable { binding: None, .. }
             | ExpressionKind::Atom(_)
-            | ExpressionKind::SizeOf(_)
             | ExpressionKind::EnumVariant { .. } => None,
             ExpressionKind::If(s) => {
                 s.resolve_types(type_scope);
