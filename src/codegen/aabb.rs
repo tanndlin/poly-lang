@@ -15,6 +15,13 @@ impl fmt::Display for Aabb {
 }
 
 impl Aabb {
+    pub fn translate(&self, offset: Vertex) -> Self {
+        Self {
+            min: self.min + offset,
+            max: self.max + offset,
+        }
+    }
+
     /// The smallest box that contains both boxes
     pub fn union(&self, other: &Self) -> Self {
         Self {

@@ -32,9 +32,12 @@ pub fn check_types_expression<'s>(
             check_types_expression(inner, type_scope)?;
             Ok(Type::Boolean)
         }
-        ExpressionKind::Unary(UnaryOp::Negate, inner) | ExpressionKind::Postfix(_, inner) => {
-            check_types_expression(inner, type_scope).cloned()
+        ExpressionKind::Unary(UnaryOp::Negate, inner) => {
+            let got = check_types_expression(inner, type_scope)?.clone();
+            expect_type(inner, &Type::Number, &got)?;
+            Ok(Type::Number)
         }
+        ExpressionKind::Postfix(_, inner) => check_types_expression(inner, type_scope).cloned(),
         ExpressionKind::FunctionCall(function_name, given_args) => {
             check_function_call(span, function_name, given_args, type_scope)
         }
@@ -544,6 +547,12 @@ mod test {
     #[test]
     fn supports_builtin_box() -> Result<(), TypeCheckError> {
         check("def cube(n: number): solid { box(n, n, n) } let a: solid = cube(2); export a;")
+    }
+
+    #[test]
+    fn type_error_for_negating_non_number() {
+        expect_mismatch!("-sphere(1);");
+        expect_mismatch!("-true;");
     }
 
     #[test]

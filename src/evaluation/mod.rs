@@ -1,14 +1,16 @@
 mod evaluation_error;
 mod primitive;
 mod scope;
+mod shape;
 
 pub use evaluation_error::{EvaluationError, EvaluationErrorKind};
 pub use primitive::{Cuboid, Primitive, Sphere};
+pub use shape::Shape;
 
 use crate::{
     ast::{
         AssignOp, Assignment, AtomType, BinaryOp, Expression, ExpressionKind, Program, Statement,
-        StatementOrExpression,
+        StatementOrExpression, UnaryOp,
     },
     builtins::Builtin,
     error::At,
@@ -20,7 +22,7 @@ use crate::{
 #[derive(Debug, Clone, PartialEq, derive_more::From)]
 pub enum Value {
     Number(f32),
-    Primitive(Primitive),
+    Shape(Shape),
 }
 
 impl Program {
@@ -99,9 +101,9 @@ fn evaluate_binary(op: BinaryOp, lhs: Value, rhs: Value) -> Value {
             _ => todo!("{op} on numbers"),
         }
         .into(),
-        (Value::Primitive(a), Value::Primitive(b)) => match op {
-            BinaryOp::Union => Primitive::Union(Box::new(a), Box::new(b)),
-            BinaryOp::Intersection => Primitive::Intersection(Box::new(a), Box::new(b)),
+        (Value::Shape(a), Value::Shape(b)) => match op {
+            BinaryOp::Union => Shape::Union(Box::new(a), Box::new(b)),
+            BinaryOp::Intersection => Shape::Intersection(Box::new(a), Box::new(b)),
             _ => unreachable!("{op} on solids was rejected by the type checker"),
         }
         .into(),
@@ -133,7 +135,11 @@ impl Expression {
                 let rhs = rhs.evaluate(scope)?;
                 Ok(evaluate_binary(*op, lhs, rhs))
             }
-            ExpressionKind::Unary(_, _) => todo!(),
+            ExpressionKind::Unary(UnaryOp::Negate, inner) => match inner.evaluate(scope)? {
+                Value::Number(n) => Ok(Value::Number(-n)),
+                Value::Shape(_) => unreachable!("type checker only allows negating numbers"),
+            },
+            ExpressionKind::Unary(UnaryOp::Not, _) => todo!(),
             ExpressionKind::Postfix(_, _) => todo!(),
             ExpressionKind::StructInstantiation { .. } => todo!(),
             ExpressionKind::StructAccess { .. } => todo!(),
@@ -147,7 +153,7 @@ impl Expression {
 #[cfg(test)]
 mod tests {
     use crate::{
-        evaluation::{Cuboid, Primitive, Sphere, Value},
+        evaluation::{Cuboid, Primitive, Shape, Sphere, Value},
         lex::lex,
         parse::parse,
         type_check::check_types,
@@ -161,14 +167,14 @@ mod tests {
 
     #[test]
     fn calls_builtins() {
-        let cuboid = Primitive::Cuboid(Cuboid::new(1.0, 2.5, 3.0));
+        let cuboid: Shape = Primitive::Cuboid(Cuboid::new(1.0, 2.5, 3.0)).into();
         assert_eq!(
             compile("export sphere(10);"),
-            Value::Primitive(Primitive::Sphere(Sphere { radius: 10.0 }))
+            Value::Shape(Primitive::Sphere(Sphere { radius: 10.0 }).into())
         );
         assert_eq!(
             compile("export box(1, 2.5, 3);"),
-            Value::Primitive(cuboid.clone())
+            Value::Shape(cuboid.clone())
         );
     }
 
@@ -176,22 +182,22 @@ mod tests {
     fn combines_solids() {
         assert_eq!(
             compile("export sphere(10) & box(1, 2, 3);"),
-            Value::Primitive(Primitive::Intersection(
-                Box::new(Primitive::Sphere(Sphere { radius: 10.0 })),
-                Box::new(Primitive::Cuboid(Cuboid::new(1.0, 2.0, 3.0))),
+            Value::Shape(Shape::Intersection(
+                Box::new(Primitive::Sphere(Sphere { radius: 10.0 }).into()),
+                Box::new(Primitive::Cuboid(Cuboid::new(1.0, 2.0, 3.0)).into()),
             ))
         );
         assert_eq!(
             compile("export sphere(10) | box(1, 2, 3);"),
-            Value::Primitive(Primitive::Union(
-                Box::new(Primitive::Sphere(Sphere { radius: 10.0 })),
-                Box::new(Primitive::Cuboid(Cuboid::new(1.0, 2.0, 3.0))),
+            Value::Shape(Shape::Union(
+                Box::new(Primitive::Sphere(Sphere { radius: 10.0 }).into()),
+                Box::new(Primitive::Cuboid(Cuboid::new(1.0, 2.0, 3.0)).into()),
             ))
         );
     }
 
     fn sphere(radius: f32) -> Value {
-        Value::Primitive(Primitive::Sphere(Sphere { radius }))
+        Value::Shape(Primitive::Sphere(Sphere { radius }).into())
     }
 
     #[test]
@@ -241,5 +247,29 @@ mod tests {
                 "{op}="
             );
         }
+    }
+
+    #[test]
+    fn negates_numbers() {
+        for (input, expected) in [
+            ("-5", -5.0),
+            ("-(-5)", 5.0),
+            ("2 - -3", 5.0),
+            ("-2 * 3 + 1", -5.0),
+        ] {
+            assert_eq!(
+                compile(&format!("let r = {input}; export sphere(r);")),
+                sphere(expected),
+                "{input}"
+            );
+        }
+    }
+
+    #[test]
+    fn moves_by_negative_amount() {
+        let Value::Shape(shape) = compile("export box(1, 2, 3) => move(-5, 0, 1);") else {
+            panic!("expected a shape");
+        };
+        assert_eq!(shape.get_bounds().to_string(), "(-5, 0, 1) to (-4, 2, 4)");
     }
 }

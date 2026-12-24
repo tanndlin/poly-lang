@@ -39,6 +39,12 @@ fn parse_pipe() {
         ("a => f() + 1", "f(a) + 1"),
         ("f(a => g(), 1)", "f(g(a), 1)"),
         ("1 + (a => f())", "1 + f(a)"),
+        ("a | b => f()", "a | f(b)"),
+        ("a & b => f()", "a & f(b)"),
+        ("a => f() | b => g()", "f(a) | g(b)"),
+        ("a => f() & b => g() | c", "f(a) & g(b) | c"),
+        ("a | b + 1 => f() => g()", "a | g(f(b + 1))"),
+        ("(a | b) => f()", "f(a | b)"),
     ] {
         let parse = |input: &str| {
             parse(lex(&format!("{input};"), 0).unwrap())

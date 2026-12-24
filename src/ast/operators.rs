@@ -66,16 +66,18 @@ impl BinaryOp {
 
     pub fn binding_power(self) -> (u8, u8) {
         match self {
-            BinaryOp::And | BinaryOp::Or => (1, 2),
-            BinaryOp::Equal | BinaryOp::NotEqual => (3, 4),
+            // Looser than a pipe, so that `a | b => move(1, 0, 0)` only moves `b`
+            BinaryOp::Union => (1, 2),
+            BinaryOp::Intersection => (3, 4),
+            // 5 is `PIPE_BINDING_POWER`
+            BinaryOp::And | BinaryOp::Or => (6, 7),
+            BinaryOp::Equal | BinaryOp::NotEqual => (8, 9),
             BinaryOp::LessThan
             | BinaryOp::LessOrEqual
             | BinaryOp::GreaterThan
-            | BinaryOp::GreaterOrEqual => (5, 6),
-            BinaryOp::Add | BinaryOp::Subtract | BinaryOp::Union => (7, 8),
-            BinaryOp::Multiply | BinaryOp::Divide | BinaryOp::Modulo | BinaryOp::Intersection => {
-                (9, 10)
-            }
+            | BinaryOp::GreaterOrEqual => (10, 11),
+            BinaryOp::Add | BinaryOp::Subtract => (12, 13),
+            BinaryOp::Multiply | BinaryOp::Divide | BinaryOp::Modulo => (14, 15),
         }
     }
 
@@ -127,7 +129,7 @@ impl TryFrom<OperatorType> for UnaryOp {
 }
 
 impl UnaryOp {
-    pub const BINDING_POWER: u8 = 11;
+    pub const BINDING_POWER: u8 = 16;
 
     fn symbol(self) -> &'static str {
         match self {
@@ -146,7 +148,7 @@ impl PostfixOp {
         })
     }
 
-    pub const BINDING_POWER: u8 = 11;
+    pub const BINDING_POWER: u8 = 16;
 
     fn symbol(self) -> &'static str {
         match self {

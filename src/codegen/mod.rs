@@ -10,7 +10,7 @@ pub use codegen_error::{CodegenError, CodegenErrorKind};
 pub use op::Op;
 pub use sdf_program::SDFProgram;
 
-use crate::evaluation::{Primitive, Sphere};
+use crate::evaluation::{Primitive, Shape, Sphere};
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Val(pub u32);
@@ -45,7 +45,7 @@ impl Builder {
 }
 
 /// Compiles a shape into the ops that work out the distance from (x, y, z) to its surface
-pub fn generate(shape: &Primitive) -> Result<SDFProgram, CodegenError> {
+pub fn generate(shape: &Shape) -> Result<SDFProgram, CodegenError> {
     let mut builder = Builder::default();
     let point = [Op::X, Op::Y, Op::Z].map(|op| builder.push(op));
     let result = shape.compile(&mut builder, point);
@@ -55,6 +55,32 @@ pub fn generate(shape: &Primitive) -> Result<SDFProgram, CodegenError> {
         result,
         bounds,
     })
+}
+
+impl Shape {
+    /// Returns the op that holds the distance
+    fn compile(&self, builder: &mut Builder, point: [Val; 3]) -> Val {
+        match self {
+            Shape::Primitive(primitive) => primitive.compile(builder, point),
+            Shape::Translation { shape, offset } => {
+                // Moving the shape one way is the same as moving the point the other way
+                let [x, y, z] = point;
+                let point = [(x, offset.x), (y, offset.y), (z, offset.z)]
+                    .map(|(p, offset)| builder.sub_const(p, offset));
+                shape.compile(builder, point)
+            }
+            Shape::Union(a, b) => {
+                let a = a.compile(builder, point);
+                let b = b.compile(builder, point);
+                builder.push(Op::Min(a, b))
+            }
+            Shape::Intersection(a, b) => {
+                let a = a.compile(builder, point);
+                let b = b.compile(builder, point);
+                builder.push(Op::Max(a, b))
+            }
+        }
+    }
 }
 
 impl Primitive {
@@ -70,16 +96,6 @@ impl Primitive {
                 let s = builder.push(Op::Add(s, zz));
                 let len = builder.push(Op::Sqrt(s));
                 builder.sub_const(len, *radius)
-            }
-            Primitive::Union(a, b) => {
-                let a = a.compile(builder, [x, y, z]);
-                let b = b.compile(builder, [x, y, z]);
-                builder.push(Op::Min(a, b))
-            }
-            Primitive::Intersection(a, b) => {
-                let a = a.compile(builder, [x, y, z]);
-                let b = b.compile(builder, [x, y, z]);
-                builder.push(Op::Max(a, b))
             }
             Primitive::Cuboid(cuboid) => {
                 // TODO: This is for an AABB. Will not work with rotation

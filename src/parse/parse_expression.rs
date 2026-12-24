@@ -12,8 +12,8 @@ use crate::{
     types::{Span, Token},
 };
 
-/// Looser than every other operator
-const PIPE_BINDING_POWER: u8 = 0;
+/// Looser than every other operator except `|` and `&`, see `BinaryOp::binding_power`
+const PIPE_BINDING_POWER: u8 = 5;
 
 /// Parses an expression, then treats it as the lhs of an assignment if an assign op follows.
 pub fn parse_expression_or_assignment(
@@ -120,7 +120,7 @@ fn parse_expression_at_depth(
         };
 
         if let OperatorType::Dot = op {
-            const ACCESS_BINDING_POWER: u8 = 13;
+            const ACCESS_BINDING_POWER: u8 = 18;
             if ACCESS_BINDING_POWER < min_bp {
                 break;
             }

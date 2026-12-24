@@ -40,10 +40,9 @@ pub fn compile(file: u32, sources: &mut SourceMap) -> Result<SDFProgram, Compile
     resolve_imports(&mut ast, file, sources)?;
     check_types(&mut ast)?;
 
-    let shape = ast.evaluate()?;
-    let Value::Primitive(p) = shape else {
+    let Value::Shape(shape) = ast.evaluate()? else {
         unreachable!("Type check SHOULD guarantee a shape is exported");
     };
 
-    Ok(generate(&p)?)
+    Ok(generate(&shape)?)
 }

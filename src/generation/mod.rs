@@ -45,7 +45,7 @@ const NONE: usize = usize::MAX;
 )]
 #[must_use]
 pub fn generate(prog: &SDFProgram) -> Object {
-    let cell_size = 1.0;
+    let cell_size = 0.1;
 
     // Pad by a cell so that there are always points outside the shape
     let mut bounds = prog.bounds.clone();
@@ -162,11 +162,11 @@ mod tests {
     use super::*;
     use crate::{
         codegen,
-        evaluation::{Cuboid, Primitive, Sphere},
+        evaluation::{Cuboid, Primitive, Shape, Sphere},
     };
 
     fn sphere(radius: f32) -> Object {
-        let Ok(prog) = codegen::generate(&Primitive::Sphere(Sphere { radius }));
+        let Ok(prog) = codegen::generate(&Primitive::Sphere(Sphere { radius }).into());
         generate(&prog)
     }
 
@@ -213,9 +213,9 @@ mod tests {
 
     #[test]
     fn union_contains_both_shapes() {
-        let sphere = Primitive::Sphere(Sphere { radius: 2.0 });
-        let cuboid = Primitive::Cuboid(Cuboid::new(2.0, 2.0, 8.0));
-        let union = Primitive::Union(Box::new(sphere), Box::new(cuboid));
+        let sphere = Primitive::Sphere(Sphere { radius: 2.0 }).into();
+        let cuboid = Primitive::Cuboid(Cuboid::new(2.0, 2.0, 8.0)).into();
+        let union = Shape::Union(Box::new(sphere), Box::new(cuboid));
         let Ok(prog) = codegen::generate(&union);
 
         assert_eq!(prog.bounds.to_string(), "(-2, -2, -2) to (2, 2, 8)");
@@ -226,9 +226,9 @@ mod tests {
 
     #[test]
     fn intersection_is_only_shared_part() {
-        let sphere = Primitive::Sphere(Sphere { radius: 2.0 });
-        let cuboid = Primitive::Cuboid(Cuboid::new(2.0, 2.0, 8.0));
-        let shared = Primitive::Intersection(Box::new(sphere), Box::new(cuboid));
+        let sphere = Primitive::Sphere(Sphere { radius: 2.0 }).into();
+        let cuboid = Primitive::Cuboid(Cuboid::new(2.0, 2.0, 8.0)).into();
+        let shared = Shape::Intersection(Box::new(sphere), Box::new(cuboid));
         let Ok(prog) = codegen::generate(&shared);
 
         assert_eq!(prog.bounds.to_string(), "(0, 0, 0) to (2, 2, 2)");
@@ -238,11 +238,31 @@ mod tests {
     }
 
     #[test]
-    fn intersection_without_overlap_is_empty() {
-        // Every shape starts at the origin for now, so set the bounds that two far apart would give
-        let Ok(mut prog) = codegen::generate(&Primitive::Sphere(Sphere { radius: 1.0 }));
-        prog.bounds.min = Vertex::one().scale(9.0);
-        prog.bounds.max = Vertex::one().scale(2.0);
+    fn translation_moves_shape() {
+        let cuboid = Primitive::Cuboid(Cuboid::new(2.0, 4.0, 6.0)).into();
+        let moved = Shape::Translation {
+            shape: Box::new(cuboid),
+            offset: Vertex {
+                x: 10.0,
+                y: -5.0,
+                z: 1.0,
+            },
+        };
+        let Ok(prog) = codegen::generate(&moved);
+
+        assert_eq!(prog.bounds.to_string(), "(10, -5, 1) to (12, -1, 7)");
+        assert!((eval_distance(&prog, [11.0, -3.0, 4.0]) + 1.0).abs() < 1e-5); // new center
+        assert!(eval_distance(&prog, [1.0, 2.0, 3.0]) > 0.0); // old center
+    }
+
+    #[test]
+    fn intersection_of_shapes_far_apart_is_empty() {
+        let sphere: Shape = Primitive::Sphere(Sphere { radius: 1.0 }).into();
+        let moved = Shape::Translation {
+            shape: Box::new(sphere.clone()),
+            offset: Vertex::one().scale(10.0),
+        };
+        let Ok(prog) = codegen::generate(&Shape::Intersection(Box::new(sphere), Box::new(moved)));
 
         let object = generate(&prog);
         assert!(object.verts.is_empty() && object.faces.is_empty());
@@ -250,7 +270,7 @@ mod tests {
 
     #[test]
     fn cuboid_distances() {
-        let cuboid = Primitive::Cuboid(Cuboid::new(2.0, 4.0, 6.0));
+        let cuboid = Primitive::Cuboid(Cuboid::new(2.0, 4.0, 6.0)).into();
         let Ok(prog) = codegen::generate(&cuboid);
         for (point, expected) in [
             ([1.0, 2.0, 3.0], -1.0),   // center

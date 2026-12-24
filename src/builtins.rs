@@ -1,5 +1,6 @@
 use crate::{
-    evaluation::{Cuboid, Primitive, Sphere, Value},
+    evaluation::{Cuboid, Primitive, Shape, Sphere, Value},
+    generation::Vertex,
     type_check::{FunctionType, Type},
 };
 
@@ -18,10 +19,8 @@ pub const BUILTINS: &[Builtin] = &[
         args: &[Type::Number],
         return_type: Type::Solid,
         call: |args| {
-            Primitive::Sphere(Sphere {
-                radius: number(args, 0),
-            })
-            .into()
+            let radius = number(args, 0);
+            Value::Shape(Primitive::Sphere(Sphere { radius }).into())
         },
     },
     Builtin {
@@ -29,12 +28,23 @@ pub const BUILTINS: &[Builtin] = &[
         args: &[Type::Number, Type::Number, Type::Number],
         return_type: Type::Solid,
         call: |args| {
-            Primitive::Cuboid(Cuboid::new(
-                number(args, 0),
-                number(args, 1),
-                number(args, 2),
-            ))
-            .into()
+            let cuboid = Cuboid::new(number(args, 0), number(args, 1), number(args, 2));
+            Value::Shape(Primitive::Cuboid(cuboid).into())
+        },
+    },
+    Builtin {
+        name: "move",
+        args: &[Type::Solid, Type::Number, Type::Number, Type::Number],
+        return_type: Type::Solid,
+        call: |args| {
+            Value::Shape(Shape::Translation {
+                shape: Box::new(solid(args, 0)),
+                offset: Vertex {
+                    x: number(args, 1),
+                    y: number(args, 2),
+                    z: number(args, 3),
+                },
+            })
         },
     },
 ];
@@ -52,10 +62,9 @@ impl Builtin {
     }
 }
 
-#[allow(dead_code)]
-fn solid(args: &[Value], index: usize) -> Primitive {
+fn solid(args: &[Value], index: usize) -> Shape {
     match &args[index] {
-        Value::Primitive(primitive) => primitive.clone(),
+        Value::Shape(shape) => shape.clone(),
         Value::Number(_) => unreachable!("argument {index} was type checked as a solid"),
     }
 }
@@ -63,6 +72,6 @@ fn solid(args: &[Value], index: usize) -> Primitive {
 fn number(args: &[Value], index: usize) -> f32 {
     match args[index] {
         Value::Number(n) => n,
-        Value::Primitive(_) => unreachable!("argument {index} was type checked as a number"),
+        Value::Shape(_) => unreachable!("argument {index} was type checked as a number"),
     }
 }
