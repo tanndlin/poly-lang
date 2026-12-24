@@ -11,14 +11,7 @@ pub struct StructDefinition {
     pub span: Span,
 }
 
-impl StructDefinition {
-    pub fn get_field_type(&self, field_name: &str) -> Option<&Type> {
-        self.fields
-            .iter()
-            .find(|f| f.name == field_name)
-            .map(|f| &f.ftype)
-    }
-}
+impl StructDefinition {}
 
 impl fmt::Display for StructDefinition {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
