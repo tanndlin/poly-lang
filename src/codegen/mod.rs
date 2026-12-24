@@ -1,12 +1,17 @@
 mod codegen_error;
 mod object;
 mod scope;
+mod vertex;
 
 pub use codegen_error::{CodegenError, CodegenErrorKind};
 pub use object::Object;
+pub use vertex::Vertex;
 
 use crate::{
-    ast::{AtomType, Expression, ExpressionKind, Program, Statement, StatementOrExpression},
+    ast::{
+        AssignOp, Assignment, AtomType, BinaryOp, Expression, ExpressionKind, Program, Statement,
+        StatementOrExpression,
+    },
     builtins::Builtin,
     codegen::scope::Scope,
     error::At,
@@ -43,7 +48,10 @@ impl StatementOrExpression {
                     Value::Solid(object) => Ok(Some(object)),
                     Value::Number(_) => todo!("error: can only export a solid"),
                 },
-                Statement::Assignment(_) => todo!(),
+                Statement::Assignment(a) => {
+                    a.compile(scope)?;
+                    Ok(None)
+                }
                 Statement::Declaration(d) => {
                     let value = d.value.compile(scope)?;
                     scope.insert(d.ident.clone(), value);
@@ -62,6 +70,42 @@ impl StatementOrExpression {
             StatementOrExpression::Expression(_) => todo!(),
         }
     }
+}
+
+impl Assignment {
+    fn compile(&self, scope: &mut Scope) -> Result<(), CodegenError> {
+        let ExpressionKind::Variable { name } = &self.lhs.kind else {
+            todo!("assign to {}", self.lhs);
+        };
+
+        let value = match self.op {
+            AssignOp::Assign => self.expression.compile(scope)?,
+            AssignOp::Compound(op) => {
+                let current = self.lhs.compile(scope)?;
+                arithmetic(op, &current, &self.expression.compile(scope)?)
+            }
+        };
+
+        match scope.lookup_mut(name) {
+            Some(variable) => *variable = value,
+            None => todo!("assign to function {name}"),
+        }
+        Ok(())
+    }
+}
+
+fn arithmetic(op: BinaryOp, lhs: &Value, rhs: &Value) -> Value {
+    let (Value::Number(lhs), Value::Number(rhs)) = (lhs, rhs) else {
+        unreachable!("operands of {op} were type checked as numbers");
+    };
+    Value::Number(match op {
+        BinaryOp::Add => lhs + rhs,
+        BinaryOp::Subtract => lhs - rhs,
+        BinaryOp::Multiply => lhs * rhs,
+        BinaryOp::Divide => lhs / rhs,
+        BinaryOp::Modulo => lhs % rhs,
+        _ => unreachable!("{op} is not arithmetic"),
+    })
 }
 
 impl Expression {
@@ -115,6 +159,31 @@ mod tests {
             (
                 "let a = 1; let a = 2; export box(a, a, a);",
                 [2.0, 2.0, 2.0],
+            ),
+        ] {
+            assert_eq!(size(&compile(input)), expected, "{input}");
+        }
+    }
+
+    #[test]
+    #[allow(clippy::float_cmp)]
+    fn assignments() {
+        for (input, expected) in [
+            (
+                "let a = 1; let b = a; a = 5; export box(a, b, 2);",
+                [5.0, 1.0, 2.0],
+            ),
+            (
+                "let cube = box(1, 1, 1); cube = box(1, 2, 3); export cube;",
+                [1.0, 2.0, 3.0],
+            ),
+            (
+                "let a = 1; let b = 5; let c = 3; a += 2; b -= a; c *= b; export box(a, b, c);",
+                [3.0, 2.0, 6.0],
+            ),
+            (
+                "let a = 9; let b = 9; a /= 2; b %= 5; export box(a, b, 1);",
+                [4.5, 4.0, 1.0],
             ),
         ] {
             assert_eq!(size(&compile(input)), expected, "{input}");

@@ -1,17 +1,13 @@
 use std::fmt;
 
+use crate::codegen::Vertex;
+
 #[derive(Clone)]
 pub struct Object {
+    pub origin: Vertex,
     pub vertices: Vec<Vertex>,
     /// Each face lists its corners in order, as indices into `vertices` counted from 0.
     pub faces: Vec<Vec<usize>>,
-}
-
-#[derive(Clone)]
-pub struct Vertex {
-    pub x: f64,
-    pub y: f64,
-    pub z: f64,
 }
 
 impl Object {
@@ -19,6 +15,7 @@ impl Object {
     pub fn cuboid(x: f64, y: f64, z: f64) -> Self {
         let vertex = |x, y, z| Vertex { x, y, z };
         Self {
+            origin: Vertex::zero(),
             vertices: vec![
                 vertex(0.0, 0.0, 0.0),
                 vertex(x, 0.0, 0.0),
@@ -40,14 +37,19 @@ impl Object {
             ],
         }
     }
+
+    pub fn translate(&mut self, delta: Vertex) {
+        self.origin += delta;
+    }
 }
 
 /// Writes the object in OBJ format
 impl fmt::Display for Object {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         for vertex in &self.vertices {
-            writeln!(f, "{vertex}")?;
+            writeln!(f, "{}", *vertex + self.origin)?;
         }
+
         for face in &self.faces {
             write!(f, "f")?;
             for index in face {
@@ -57,11 +59,5 @@ impl fmt::Display for Object {
             writeln!(f)?;
         }
         Ok(())
-    }
-}
-
-impl fmt::Display for Vertex {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "v {} {} {}", self.x, self.y, self.z)
     }
 }

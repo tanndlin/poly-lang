@@ -24,4 +24,9 @@ impl Scope {
     pub fn lookup(&self, name: &str) -> Option<&Value> {
         self.scopes.iter().rev().find_map(|s| s.get(name))
     }
+
+    /// The variable's value in the scope that declared it, so that it can be reassigned
+    pub fn lookup_mut(&mut self, name: &str) -> Option<&mut Value> {
+        self.scopes.iter_mut().rev().find_map(|s| s.get_mut(name))
+    }
 }
