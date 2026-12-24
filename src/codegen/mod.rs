@@ -32,7 +32,7 @@ impl Builder {
         if let Some(&v) = self.seen.get(&op) {
             return v; // already computed, reuse it
         }
-        let v = Val(self.ops.len() as u32);
+        let v = Val(u32::try_from(self.ops.len()).expect("too many ops"));
         self.ops.push(op);
         self.seen.insert(op, v);
         v
@@ -45,6 +45,7 @@ impl Builder {
 }
 
 /// Compiles a shape into the ops that work out the distance from (x, y, z) to its surface
+#[allow(clippy::unnecessary_wraps, reason = "no shape can fail to compile yet")]
 pub fn generate(shape: &Shape) -> Result<SDFProgram, CodegenError> {
     let mut builder = Builder::default();
     let point = [Op::X, Op::Y, Op::Z].map(|op| builder.push(op));

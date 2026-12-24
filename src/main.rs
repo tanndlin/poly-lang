@@ -15,6 +15,16 @@ struct CliArgs {
     file: String,
     #[arg(short, long, ignore_case = true)]
     emit: Option<Emit>,
+    /// Size of the mesh's grid cells. Smaller is more detailed, but slower
+    #[arg(short, long, default_value_t = 0.25, value_parser = parse_cell_size)]
+    cell_size: f32,
+}
+
+fn parse_cell_size(s: &str) -> Result<f32, String> {
+    match s.parse::<f32>() {
+        Ok(size) if size.is_finite() && size > 0.0 => Ok(size),
+        _ => Err("must be a number above 0".to_string()),
+    }
 }
 
 const STACK_SIZE: usize = 8 * 1024 * 1024;
@@ -35,7 +45,9 @@ fn main() {
 }
 
 fn run(style: &Style) -> Result<(), String> {
-    let CliArgs { file, .. } = CliArgs::parse();
+    let CliArgs {
+        file, cell_size, ..
+    } = CliArgs::parse();
     let start = Instant::now();
 
     let file_as_string = fs::read_to_string(&file)
@@ -58,7 +70,7 @@ fn run(style: &Style) -> Result<(), String> {
     fs::write(&ir_path, text)
         .map_err(|e| style.message(format!("could not write {}: {e}", ir_path.display())))?;
 
-    let object = generate(&ir);
+    let object = generate(&ir, cell_size);
     let obj_path = path.with_extension("obj");
     fs::write(&obj_path, object.to_string())
         .map_err(|e| style.message(format!("could not write {}: {e}", obj_path.display())))?;

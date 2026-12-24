@@ -18,7 +18,7 @@ command = ["cargo", "fmt", "--", "--check"]
 need_stdout = true
 
 [jobs.run]
-command = ["cargo", "run", "--", "shape.poly"]
+command = ["cargo", "run", "--", "shape.poly", "--cell-size", "0.25"]
 need_stdout = true
 allow_warnings = true
 background = false

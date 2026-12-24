@@ -38,15 +38,15 @@ const EDGES: [(usize, usize, usize); 12] = [
 /// Marks a grid edge that has no vertex yet
 const NONE: usize = usize::MAX;
 
+/// Meshes the shape's surface by sampling it on a grid. `cell_size` is the distance between
+/// samples and must be positive. Smaller is more detailed, but slower
 #[allow(
     clippy::cast_possible_truncation,
     clippy::cast_precision_loss,
     clippy::cast_sign_loss
 )]
 #[must_use]
-pub fn generate(prog: &SDFProgram) -> Object {
-    let cell_size = 0.25;
-
+pub fn generate(prog: &SDFProgram, cell_size: f32) -> Object {
     // Pad by a cell so that there are always points outside the shape
     let mut bounds = prog.bounds.clone();
     bounds.min -= Vertex::one().scale(cell_size);
@@ -167,13 +167,13 @@ mod tests {
 
     fn sphere(radius: f32) -> Object {
         let Ok(prog) = codegen::generate(&Primitive::Sphere(Sphere { radius }).into());
-        generate(&prog)
+        generate(&prog, 0.25)
     }
 
     #[test]
     fn sphere_vertices_are_near_surface() {
         let object = sphere(5.0);
-        assert!(!object.verts.is_empty());
+        assert_ne!(object.verts, []);
         for Vertex { x, y, z } in object.verts {
             let len = (x * x + y * y + z * z).sqrt();
             assert!((len - 5.0).abs() < 0.1, "{len}");
@@ -264,7 +264,7 @@ mod tests {
         };
         let Ok(prog) = codegen::generate(&Shape::Intersection(Box::new(sphere), Box::new(moved)));
 
-        let object = generate(&prog);
+        let object = generate(&prog, 0.25);
         assert!(object.verts.is_empty() && object.faces.is_empty());
     }
 
