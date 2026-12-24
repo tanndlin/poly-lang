@@ -31,7 +31,7 @@ impl Sphere {
     }
 }
 
-/// A box with one corner at the origin, reaching to (x, y, z)
+/// A box around the origin, with these side lengths
 #[derive(Debug, Clone, PartialEq)]
 pub struct Cuboid {
     pub x: f32,
@@ -45,17 +45,15 @@ impl Cuboid {
     }
 
     pub fn get_bounds(&self) -> Aabb {
+        let half = self.half_extents();
         Aabb {
-            min: Vertex::zero(),
-            max: Vertex {
-                x: self.x,
-                y: self.y,
-                z: self.z,
-            },
+            min: half.scale(-1.0),
+            max: half,
         }
     }
 
-    pub fn center(&self) -> Vertex {
+    /// How far the box reaches from its center along each axis
+    pub fn half_extents(&self) -> Vertex {
         Vertex {
             x: self.x / 2.0,
             y: self.y / 2.0,

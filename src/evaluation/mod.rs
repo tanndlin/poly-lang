@@ -278,6 +278,9 @@ mod tests {
         let Value::Shape(shape) = compile("export box(1, 2, 3) => move(-5, 0, 1);") else {
             panic!("expected a shape");
         };
-        assert_eq!(shape.get_bounds().to_string(), "(-5, 0, 1) to (-4, 2, 4)");
+        assert_eq!(
+            shape.get_bounds().to_string(),
+            "(-5.5, -1, -0.5) to (-4.5, 1, 2.5)"
+        );
     }
 }

@@ -218,10 +218,10 @@ mod tests {
         let union = Shape::Union(Box::new(sphere), Box::new(cuboid));
         let Ok(prog) = codegen::generate(&union);
 
-        assert_eq!(prog.bounds.to_string(), "(-2, -2, -2) to (2, 2, 8)");
-        assert!(eval_distance(&prog, [-1.0, -1.0, -1.0]) < 0.0); // only in the sphere
-        assert!(eval_distance(&prog, [1.0, 1.0, 6.0]) < 0.0); // only in the cuboid
-        assert!(eval_distance(&prog, [-1.0, -1.0, 6.0]) > 0.0); // in neither
+        assert_eq!(prog.bounds.to_string(), "(-2, -2, -4) to (2, 2, 4)");
+        assert!(eval_distance(&prog, [-1.5, 0.0, 0.0]) < 0.0); // only in the sphere
+        assert!(eval_distance(&prog, [0.0, 0.0, 3.0]) < 0.0); // only in the cuboid
+        assert!(eval_distance(&prog, [-1.5, 0.0, 3.0]) > 0.0); // in neither
     }
 
     #[test]
@@ -231,22 +231,22 @@ mod tests {
         let shared = Shape::Intersection(Box::new(sphere), Box::new(cuboid));
         let Ok(prog) = codegen::generate(&shared);
 
-        assert_eq!(prog.bounds.to_string(), "(0, 0, 0) to (2, 2, 2)");
+        assert_eq!(prog.bounds.to_string(), "(-1, -1, -2) to (1, 1, 2)");
         assert!(eval_distance(&prog, [0.5, 0.5, 0.5]) < 0.0); // in both
-        assert!(eval_distance(&prog, [-1.0, -1.0, -1.0]) > 0.0); // only in the sphere
-        assert!(eval_distance(&prog, [1.0, 1.0, 6.0]) > 0.0); // only in the cuboid
+        assert!(eval_distance(&prog, [-1.5, 0.0, 0.0]) > 0.0); // only in the sphere
+        assert!(eval_distance(&prog, [0.0, 0.0, 3.0]) > 0.0); // only in the cuboid
     }
 
     #[test]
     fn difference_cuts_second_from_first() {
         let cuboid = Primitive::Cuboid(Cuboid::new(4.0, 4.0, 4.0)).into();
-        let sphere = Primitive::Sphere(Sphere { radius: 2.0 }).into();
+        let sphere = Primitive::Sphere(Sphere { radius: 2.5 }).into();
         let Ok(prog) = codegen::generate(&Shape::Difference(Box::new(cuboid), Box::new(sphere)));
 
-        assert_eq!(prog.bounds.to_string(), "(0, 0, 0) to (4, 4, 4)");
-        assert!(eval_distance(&prog, [3.0, 3.0, 3.0]) < 0.0); // only in the cuboid
+        assert_eq!(prog.bounds.to_string(), "(-2, -2, -2) to (2, 2, 2)");
+        assert!(eval_distance(&prog, [1.8, 1.8, 1.8]) < 0.0); // only in the cuboid
         assert!(eval_distance(&prog, [0.5, 0.5, 0.5]) > 0.0); // in both
-        assert!(eval_distance(&prog, [-1.0, -0.5, -0.5]) > 0.0); // only in the sphere
+        assert!(eval_distance(&prog, [2.2, 0.0, 0.0]) > 0.0); // only in the sphere
     }
 
     #[test]
@@ -262,9 +262,9 @@ mod tests {
         };
         let Ok(prog) = codegen::generate(&moved);
 
-        assert_eq!(prog.bounds.to_string(), "(10, -5, 1) to (12, -1, 7)");
-        assert!((eval_distance(&prog, [11.0, -3.0, 4.0]) + 1.0).abs() < 1e-5); // new center
-        assert!(eval_distance(&prog, [1.0, 2.0, 3.0]) > 0.0); // old center
+        assert_eq!(prog.bounds.to_string(), "(9, -7, -2) to (11, -3, 4)");
+        assert!((eval_distance(&prog, [10.0, -5.0, 1.0]) + 1.0).abs() < 1e-5); // new center
+        assert!(eval_distance(&prog, [0.0, 0.0, 0.0]) > 0.0); // old center
     }
 
     #[test]
@@ -285,12 +285,12 @@ mod tests {
         let cuboid = Primitive::Cuboid(Cuboid::new(2.0, 4.0, 6.0)).into();
         let Ok(prog) = codegen::generate(&cuboid);
         for (point, expected) in [
-            ([1.0, 2.0, 3.0], -1.0),   // center
-            ([1.0, 0.5, 3.0], -0.5),   // inside, near a face
-            ([2.0, 2.0, 3.0], 0.0),    // on a face
-            ([1.0, 2.0, 8.0], 2.0),    // outside a face
-            ([5.0, 8.0, 3.0], 5.0),    // outside an edge
-            ([-1.0, -2.0, -2.0], 3.0), // outside a corner
+            ([0.0, 0.0, 0.0], -1.0),   // center
+            ([0.0, -1.5, 0.0], -0.5),  // inside, near a face
+            ([1.0, 0.0, 0.0], 0.0),    // on a face
+            ([0.0, 0.0, 5.0], 2.0),    // outside a face
+            ([4.0, 6.0, 0.0], 5.0),    // outside an edge
+            ([-2.0, -4.0, -5.0], 3.0), // outside a corner
         ] {
             let actual = eval_distance(&prog, point);
             assert!((actual - expected).abs() < 1e-5, "{point:?}: {actual}");

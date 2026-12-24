@@ -107,17 +107,13 @@ impl Primitive {
             }
             Primitive::Cuboid(cuboid) => {
                 // TODO: This is for an AABB. Will not work with rotation
-                let c = cuboid.center();
-                // Half-extents. One corner is at the origin, so these equal the center
-                let b = c;
+                let b = cuboid.half_extents();
 
-                // q = |p - c| - b, how far outside the box the point is along each axis
-                let [qx, qy, qz] =
-                    [(x, c.x, b.x), (y, c.y, b.y), (z, c.z, b.z)].map(|(p, c, b)| {
-                        let offset = builder.sub_const(p, c);
-                        let abs = builder.push(Op::Abs(offset));
-                        builder.sub_const(abs, b)
-                    });
+                // q = |p| - b, how far outside the box the point is along each axis
+                let [qx, qy, qz] = [(x, b.x), (y, b.y), (z, b.z)].map(|(p, b)| {
+                    let abs = builder.push(Op::Abs(p));
+                    builder.sub_const(abs, b)
+                });
                 let zero = builder.push(Op::Const(0.0f32.to_bits()));
 
                 // Outside: length(max(q, 0)), the distance to the nearest face, edge or corner
