@@ -14,7 +14,7 @@ mod type_check;
 mod types;
 
 use crate::{
-    error::CompilerError, lex::lex, parse::parse, preprocess::resolve_imports,
+    codegen::Object, error::CompilerError, lex::lex, parse::parse, preprocess::resolve_imports,
     source_map::SourceMap, type_check::check_types,
 };
 
@@ -25,23 +25,10 @@ pub enum Emit {
     AST,
 }
 
-pub fn compile(
-    file: u32,
-    sources: &mut SourceMap,
-    emit: Option<&Emit>,
-) -> Result<String, CompilerError> {
+pub fn compile(file: u32, sources: &mut SourceMap) -> Result<Object, CompilerError> {
     let tokens = lex(&sources.get(file).text, file)?;
-    if let Some(Emit::Tokens) = emit {
-        let tokens: Vec<String> = tokens.tokens.iter().map(ToString::to_string).collect();
-        return Ok(tokens.join("\n") + "\n");
-    }
-
     let mut ast = parse(tokens)?;
     resolve_imports(&mut ast, file, sources)?;
-    if let Some(Emit::AST) = emit {
-        return Ok(format!("{ast}\n"));
-    }
-
     check_types(&mut ast)?;
 
     Ok(ast.compile()?)

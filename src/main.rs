@@ -33,7 +33,7 @@ fn main() {
 }
 
 fn run(style: &Style) -> Result<(), String> {
-    let CliArgs { file, emit } = CliArgs::parse();
+    let CliArgs { file, .. } = CliArgs::parse();
 
     let file_as_string = fs::read_to_string(&file)
         .map_err(|e| style.message(format!("could not read {file}: {e}")))?;
@@ -41,13 +41,11 @@ fn run(style: &Style) -> Result<(), String> {
     let path: &Path = file.as_ref();
     let mut sources = SourceMap::default();
     let file_id = sources.add(path.to_path_buf(), file_as_string);
-    let code =
-        compile(file_id, &mut sources, emit.as_ref()).map_err(|e| style.render(&e, &sources))?;
+    let object = compile(file_id, &mut sources).map_err(|e| style.render(&e, &sources))?;
 
-    if emit.is_some() {
-        print!("{code}");
-        return Ok(());
-    }
+    let obj_path = path.with_extension("obj");
+    fs::write(&obj_path, object.to_string())
+        .map_err(|e| style.message(format!("could not write {}: {e}", obj_path.display())))?;
 
-    todo!("write the compiled mesh to an OBJ or STL file")
+    Ok(())
 }
