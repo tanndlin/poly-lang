@@ -1,3 +1,4 @@
+mod builtins;
 mod check_statement;
 mod check_types;
 mod infer_type;
@@ -27,6 +28,7 @@ pub struct FunctionType {
 pub enum Type {
     Number,
     Boolean,
+    Solid,
     Function(Box<FunctionType>), // Types of args
     Struct(Rc<StructDefinition>),
     Enum(Rc<EnumDefinition>),
@@ -41,6 +43,7 @@ impl FromStr for Type {
         match s {
             "number" => Ok(Type::Number),
             "bool" => Ok(Type::Boolean),
+            "solid" => Ok(Type::Solid),
             _ => Err(format!("Unknown type: {s}")),
         }
     }
@@ -51,6 +54,7 @@ impl PartialEq for Type {
         match (self, other) {
             (Self::Number, Self::Number)
             | (Self::Boolean, Self::Boolean)
+            | (Self::Solid, Self::Solid)
             | (Self::Unit, Self::Unit) => true,
             (Self::Function(a), Self::Function(b)) => a == b,
             (Self::Struct(a), Self::Struct(b)) => a == b,
@@ -72,6 +76,7 @@ impl fmt::Display for Type {
             Type::Function(_) => write!(f, "fn"),
             Type::Unit => write!(f, "()"),
             Type::Boolean => write!(f, "bool"),
+            Type::Solid => write!(f, "solid"),
             Type::Struct(def) => write!(f, "{}", def.name),
             Type::Enum(def) => write!(f, "{}", def.name),
             Type::Named { name, .. } => write!(f, "{name}"),

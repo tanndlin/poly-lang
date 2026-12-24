@@ -85,7 +85,7 @@ impl References for Type {
                 f.args.references(names);
                 f.return_type.references(names);
             }
-            Type::Number | Type::Boolean | Type::Unit => {}
+            Type::Number | Type::Boolean | Type::Solid | Type::Unit => {}
         }
     }
 }

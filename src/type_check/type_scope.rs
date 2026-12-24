@@ -5,7 +5,7 @@ use std::{
 
 use crate::{
     error::At,
-    type_check::{Type, TypeCheckError, TypeCheckErrorKind},
+    type_check::{Type, TypeCheckError, TypeCheckErrorKind, builtins::builtins},
     types::Span,
 };
 
@@ -18,7 +18,7 @@ pub struct TypeScope {
 impl Default for TypeScope {
     fn default() -> Self {
         Self {
-            scopes: vec![HashMap::new()],
+            scopes: vec![builtins()],
             return_types: vec![],
         }
     }

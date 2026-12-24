@@ -88,11 +88,11 @@ pub fn check_binary(
     let lhs_type = check_types_expression(lhs, type_scope)?;
     let rhs_type = check_types_expression(rhs, type_scope)?;
 
-    if let Some((struct_type, span)) = [(lhs_type, lhs_span), (rhs_type, rhs_span)]
+    if let Some((operand_type, span)) = [(lhs_type, lhs_span), (rhs_type, rhs_span)]
         .into_iter()
-        .find(|(t, _)| matches!(t, Type::Struct(_)))
+        .find(|(t, _)| matches!(t, Type::Struct(_) | Type::Solid))
     {
-        return Err(TypeCheckErrorKind::mismatch(Type::Number, struct_type.clone()).at(span));
+        return Err(TypeCheckErrorKind::mismatch(Type::Number, operand_type.clone()).at(span));
     }
 
     let unified = unify(lhs_type, rhs_type)
@@ -528,6 +528,25 @@ mod test {
             "f(1);",
             TypeCheckErrorKind::IdentifierNotFound(ref name) if name == "f"
         );
+    }
+
+    #[test]
+    fn supports_builtin_box() -> Result<(), TypeCheckError> {
+        check("def cube(n: number): solid { box(n, n, n) } let a: solid = cube(2); export a;")
+    }
+
+    #[test]
+    fn type_error_for_misused_box() {
+        expect_err!(
+            "box(1, 2);",
+            TypeCheckErrorKind::IncorrectNumberOfArgs {
+                expected: 3,
+                given: 2
+            }
+        );
+        expect_mismatch!("box(1, 2, true);");
+        expect_mismatch!("let a: number = box(1, 2, 3);");
+        expect_mismatch!("box(1, 2, 3) + box(1, 2, 3);");
     }
 
     #[test]
