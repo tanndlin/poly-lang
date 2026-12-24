@@ -4,8 +4,9 @@ use std::{
 };
 
 use crate::{
+    builtins::BUILTINS,
     error::At,
-    type_check::{Type, TypeCheckError, TypeCheckErrorKind, builtins::builtins},
+    type_check::{Type, TypeCheckError, TypeCheckErrorKind},
     types::Span,
 };
 
@@ -17,8 +18,15 @@ pub struct TypeScope {
 
 impl Default for TypeScope {
     fn default() -> Self {
+        let builtins = BUILTINS
+            .iter()
+            .map(|builtin| {
+                let function_type = Type::Function(Box::new(builtin.function_type()));
+                (builtin.name.to_string(), function_type)
+            })
+            .collect();
         Self {
-            scopes: vec![builtins()],
+            scopes: vec![builtins],
             return_types: vec![],
         }
     }

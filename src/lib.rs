@@ -3,6 +3,7 @@
 use clap::ValueEnum;
 
 mod ast;
+mod builtins;
 mod codegen;
 pub mod diagnostic;
 pub mod error;
