@@ -4,10 +4,7 @@ mod infer_type;
 mod type_check_error;
 mod type_scope;
 
-pub use check_types::{
-    check_binary, check_types, check_types_expression, check_types_expression_expecting,
-    expect_type,
-};
+pub use check_types::{check_binary, check_types, check_types_expression, expect_type};
 pub use infer_type::unify;
 pub use type_check_error::{TypeCheckError, TypeCheckErrorKind};
 pub use type_scope::TypeScope;
@@ -33,12 +30,7 @@ pub enum Type {
     Function(Box<FunctionType>), // Types of args
     Struct(Rc<StructDefinition>),
     Enum(Rc<EnumDefinition>),
-    Named {
-        name: String,
-        concrete_generics: Vec<Type>,
-        span: Span,
-    },
-    Generic(String),
+    Named { name: String, span: Span },
     Unit,
 }
 
@@ -63,51 +55,11 @@ impl PartialEq for Type {
             (Self::Function(a), Self::Function(b)) => a == b,
             (Self::Struct(a), Self::Struct(b)) => a == b,
             (Self::Enum(a), Self::Enum(b)) => a == b,
-            (
-                Self::Named {
-                    name: a,
-                    concrete_generics: a_generics,
-                    ..
-                },
-                Self::Named {
-                    name: b,
-                    concrete_generics: b_generics,
-                    ..
-                },
-            ) => a == b && a_generics == b_generics,
-            (Self::Generic(a), Self::Generic(b)) => a == b,
-            (
-                Self::Named {
-                    name,
-                    concrete_generics,
-                    ..
-                },
-                Self::Struct(def),
-            )
-            | (
-                Self::Struct(def),
-                Self::Named {
-                    name,
-                    concrete_generics,
-                    ..
-                },
-            ) => *name == def.name && *concrete_generics == def.concrete_generics,
-            (
-                Self::Named {
-                    name,
-                    concrete_generics,
-                    ..
-                },
-                Self::Enum(def),
-            )
-            | (
-                Self::Enum(def),
-                Self::Named {
-                    name,
-                    concrete_generics,
-                    ..
-                },
-            ) => *name == def.name && concrete_generics.is_empty(),
+            (Self::Named { name: a, .. }, Self::Named { name: b, .. }) => a == b,
+            (Self::Named { name, .. }, Self::Struct(def))
+            | (Self::Struct(def), Self::Named { name, .. }) => *name == def.name,
+            (Self::Named { name, .. }, Self::Enum(def))
+            | (Self::Enum(def), Self::Named { name, .. }) => *name == def.name,
             _ => false,
         }
     }
@@ -120,30 +72,11 @@ impl fmt::Display for Type {
             Type::Function(_) => write!(f, "fn"),
             Type::Unit => write!(f, "()"),
             Type::Boolean => write!(f, "bool"),
-            Type::Struct(def) => write_generic_name(f, &def.name, &def.concrete_generics),
+            Type::Struct(def) => write!(f, "{}", def.name),
             Type::Enum(def) => write!(f, "{}", def.name),
-            Type::Named {
-                name,
-                concrete_generics,
-                ..
-            } => write_generic_name(f, name, concrete_generics),
-            Type::Generic(name) => write!(f, "{name}"),
+            Type::Named { name, .. } => write!(f, "{name}"),
         }
     }
-}
-
-fn write_generic_name(f: &mut fmt::Formatter<'_>, name: &str, args: &[Type]) -> fmt::Result {
-    if args.is_empty() {
-        return write!(f, "{name}");
-    }
-    write!(
-        f,
-        "{name}<{}>",
-        args.iter()
-            .map(ToString::to_string)
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
 }
 
 impl From<&AtomType> for Type {

@@ -7,6 +7,7 @@ pub struct Range {
     pub start: Expression,
     pub end: Expression,
     pub inclusive: bool,
+    #[allow(dead_code, reason = "kept for error messages from the mesh backend")]
     pub span: Span,
 }
 

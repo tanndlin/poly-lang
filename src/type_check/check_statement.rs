@@ -1,4 +1,4 @@
-use std::{borrow::Cow, collections::HashSet, rc::Rc};
+use std::{collections::HashSet, rc::Rc};
 
 use crate::{
     ast::{
@@ -9,7 +9,7 @@ use crate::{
     error::At,
     type_check::{
         FunctionType, Type, TypeCheckError, TypeCheckErrorKind, TypeScope, check_binary,
-        check_types_expression, check_types_expression_expecting, expect_type, unify,
+        check_types_expression, expect_type, unify,
     },
     types::Span,
 };
@@ -24,7 +24,9 @@ impl Block {
                     StatementOrExpression::Statement(statement) => {
                         match statement.as_mut() {
                             Statement::StructDefinition(_) | Statement::EnumDefinition(_) => {}
-                            Statement::FunctionDefinition(s) => check_function_body(s, type_scope)?,
+                            Statement::FunctionDefinition(s) => {
+                                Rc::make_mut(s).check_body(type_scope)?;
+                            }
                             s => s.check_types(type_scope)?,
                         }
                         Type::Unit
@@ -67,7 +69,7 @@ impl Block {
             if let StatementOrExpression::Statement(statement) = child
                 && let Statement::FunctionDefinition(s) = statement.as_mut()
             {
-                declare_function(s, type_scope)?;
+                Rc::make_mut(s).signature.declare(type_scope)?;
             }
         }
         Ok(())
@@ -119,41 +121,14 @@ fn visit_value_dependencies(
     }
     visited[i] = true;
 
-    let mut names = vec![];
     for field in &structs[i].fields {
-        value_dependencies(&field.ftype, &mut names);
-    }
-    for name in names {
-        if let Some(dep) = structs.iter().position(|s| s.name == name) {
+        if let Type::Named { name, .. } = &field.ftype
+            && let Some(dep) = structs.iter().position(|s| s.name == *name)
+        {
             visit_value_dependencies(dep, structs, visited, order);
         }
     }
     order.push(i);
-}
-
-fn value_dependencies<'a>(t: &'a Type, names: &mut Vec<&'a str>) {
-    if let Type::Named {
-        name,
-        concrete_generics,
-        ..
-    } = t
-    {
-        names.push(name);
-        for generic in concrete_generics {
-            value_dependencies(generic, names);
-        }
-    }
-}
-
-impl StatementOrExpression {
-    pub fn check_types(&mut self, type_scope: &mut TypeScope) -> Result<(), TypeCheckError> {
-        match self {
-            StatementOrExpression::Statement(statement) => statement.check_types(type_scope),
-            StatementOrExpression::Expression(expression) => {
-                check_types_expression(expression, type_scope).map(|_| ())
-            }
-        }
-    }
 }
 
 impl Statement {
@@ -163,8 +138,8 @@ impl Statement {
             Self::Declaration(s) => s.check_types(type_scope),
             Self::ForLoop(s) => s.check_types(type_scope),
             Self::FunctionDefinition(s) => {
-                declare_function(s, type_scope)?;
-                check_function_body(s, type_scope)
+                Rc::make_mut(s).signature.declare(type_scope)?;
+                Rc::make_mut(s).check_body(type_scope)
             }
             Self::StructDefinition(s) => {
                 s.declare(type_scope)?;
@@ -197,10 +172,9 @@ impl Declaration {
         let expected = self
             .annotation
             .as_ref()
-            .map(|t| type_scope.resolve(t).map(Cow::into_owned))
+            .map(|t| type_scope.resolve(t))
             .transpose()?;
-        let got = check_types_expression_expecting(&mut self.value, expected.as_ref(), type_scope)?
-            .clone();
+        let got = check_types_expression(&mut self.value, type_scope)?.clone();
         let declared = match expected {
             Some(expected) => {
                 expect_type(&self.value, &expected, &got)?;
@@ -242,29 +216,6 @@ fn unify_branches(first: &Type, second: &Type, span: Span) -> Result<Type, TypeC
             }
             .at(span)
         })
-}
-
-fn declare_function(
-    def: &mut Rc<FunctionDefinition>,
-    type_scope: &mut TypeScope,
-) -> Result<(), TypeCheckError> {
-    if !def.signature.generics.is_empty() {
-        type_scope.declare_generic_function(Rc::clone(def));
-        return Ok(());
-    }
-
-    Rc::make_mut(def).signature.declare(type_scope)
-}
-
-fn check_function_body(
-    def: &mut Rc<FunctionDefinition>,
-    type_scope: &mut TypeScope,
-) -> Result<(), TypeCheckError> {
-    if !def.signature.generics.is_empty() {
-        return Ok(());
-    }
-
-    Rc::make_mut(def).check_body(type_scope)
 }
 
 impl Signature {
@@ -338,7 +289,6 @@ impl StructDefinition {
             self.name.clone(),
             Type::Named {
                 name: self.name.clone(),
-                concrete_generics: vec![],
                 span: self.span,
             },
         );
@@ -346,17 +296,11 @@ impl StructDefinition {
     }
 
     pub fn check_types(&mut self, type_scope: &mut TypeScope) -> Result<(), TypeCheckError> {
-        type_scope.push();
-        for generic_name in &self.generics {
-            type_scope.insert(generic_name.clone(), Type::Generic(generic_name.clone()));
-        }
-
         let mut parent_structs = HashSet::from([self.name.clone()]);
         for field in &mut self.fields {
             type_scope.resolve_in_place(&mut field.ftype)?;
             type_scope.check_for_recursion(&field.ftype, field.span, &mut parent_structs)?;
         }
-        type_scope.pop();
         Ok(())
     }
 }

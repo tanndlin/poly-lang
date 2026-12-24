@@ -255,29 +255,10 @@ pub fn parse_type_with_span(tokens: &mut Parser) -> Result<(Type, Span), ParseEr
     Ok((
         Type::Named {
             name: type_name,
-            concrete_generics: parse_concrete_generics(tokens)?,
             span,
         },
         span,
     ))
-}
-
-pub fn parse_concrete_generics(tokens: &mut Parser) -> Result<Vec<Type>, ParseError> {
-    let mut concrete_generics = vec![];
-    if let Some(Token::Op(OperatorType::LessThan)) = tokens.peek().map(|tok| &tok.token_type) {
-        tokens.expect("<")?;
-        loop {
-            concrete_generics.push(parse_type(tokens)?);
-            let tok = tokens.next_or_eof(", or >")?;
-            match tok.token_type {
-                Token::Op(OperatorType::GreaterThan) => break,
-                Token::Atom(LexerAtomType::Comma) => (),
-                _ => return Err(expected(", or >", tok)),
-            }
-        }
-    }
-
-    Ok(concrete_generics)
 }
 
 fn parse_function_definition(tokens: &mut Parser) -> Result<FunctionDefinition, ParseError> {
@@ -294,7 +275,6 @@ fn parse_signature(tokens: &mut Parser, span: Span) -> Result<Signature, ParseEr
         return Err(expected("function name", tok));
     };
 
-    let generics = parse_generics(tokens, "< or (")?;
     tokens.expect("(")?;
 
     let mut args = vec![];
@@ -333,7 +313,6 @@ fn parse_signature(tokens: &mut Parser, span: Span) -> Result<Signature, ParseEr
 
     Ok(Signature {
         name,
-        generics,
         args,
         return_type,
         span,
@@ -424,21 +403,6 @@ fn parse_return(tokens: &mut Parser) -> Result<ReturnStatement, ParseError> {
     Ok(ReturnStatement { expr, span })
 }
 
-fn parse_generics(tokens: &mut Parser, expected_next: &str) -> Result<Vec<String>, ParseError> {
-    let mut generics = vec![];
-    if let Token::Op(OperatorType::LessThan) = tokens.peek_or_eof(expected_next)?.token_type {
-        //TODO: Parse multiple generics
-        tokens.expect("<")?;
-        let tok = tokens.next_or_eof("generic name")?;
-        let Token::Atom(LexerAtomType::Identifier(generic)) = tok.token_type else {
-            return Err(expected("generic name", tok));
-        };
-        generics.push(generic);
-        tokens.expect(">")?;
-    }
-    Ok(generics)
-}
-
 fn parse_struct_definition(tokens: &mut Parser) -> Result<StructDefinition, ParseError> {
     tokens.expect("struct")?;
     let tok = tokens.next_or_eof("identifier")?;
@@ -447,7 +411,6 @@ fn parse_struct_definition(tokens: &mut Parser) -> Result<StructDefinition, Pars
         return Err(expected("identifier", tok));
     };
 
-    let generics = parse_generics(tokens, "< or {")?;
     tokens.expect("{")?;
     let mut fields = vec![];
     loop {
@@ -473,8 +436,6 @@ fn parse_struct_definition(tokens: &mut Parser) -> Result<StructDefinition, Pars
 
     Ok(StructDefinition {
         name: struct_name,
-        generics,
-        concrete_generics: vec![],
         fields,
         span,
     })

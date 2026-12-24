@@ -9,6 +9,7 @@ use crate::{
 #[derive(Debug, Clone)]
 pub struct ForLoop {
     pub ident: String,
+    #[allow(dead_code, reason = "kept for error messages from the mesh backend")]
     pub span: Span,
     pub ident_type: Option<Type>,
     pub range: Range,

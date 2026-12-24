@@ -1,5 +1,7 @@
+use std::rc::Rc;
+
 use crate::{
-    ast::{BinaryOp, Expression, ExpressionKind, Program, Statement, UnaryOp},
+    ast::{BinaryOp, Expression, ExpressionKind, Program, UnaryOp},
     error::At,
     type_check::{
         FunctionType, Type, TypeCheckError, TypeCheckErrorKind, TypeScope, infer_type::unify,
@@ -11,25 +13,11 @@ pub fn check_types(program: &mut Program) -> Result<(), TypeCheckError> {
     let mut type_scope = TypeScope::default();
 
     program.block.check_types(&mut type_scope)?;
-    program.block.children.extend(
-        type_scope
-            .take_function_instances()
-            .map(|def| Statement::FunctionDefinition(def).into()),
-    );
-
     Ok(())
 }
 
 pub fn check_types_expression<'s>(
     expression: &'s mut Expression,
-    type_scope: &mut TypeScope,
-) -> Result<&'s Type, TypeCheckError> {
-    check_types_expression_expecting(expression, None, type_scope)
-}
-
-pub fn check_types_expression_expecting<'s>(
-    expression: &'s mut Expression,
-    expected: Option<&Type>,
     type_scope: &mut TypeScope,
 ) -> Result<&'s Type, TypeCheckError> {
     let span = expression.span;
@@ -48,19 +36,12 @@ pub fn check_types_expression_expecting<'s>(
             check_types_expression(inner, type_scope).cloned()
         }
         ExpressionKind::FunctionCall(function_name, given_args) => {
-            check_function_call(span, function_name, given_args, expected, type_scope)
+            check_function_call(span, function_name, given_args, type_scope)
         }
         ExpressionKind::StructInstantiation {
             struct_type_name,
-            concrete_generics,
             fields,
-        } => check_struct_instantiation(
-            span,
-            struct_type_name,
-            concrete_generics,
-            fields,
-            type_scope,
-        ),
+        } => check_struct_instantiation(span, struct_type_name, fields, type_scope),
         ExpressionKind::StructAccess { base, field_name } => {
             check_struct_access(span, base, field_name, type_scope)
         }
@@ -129,9 +110,8 @@ pub fn check_binary(
 
 pub fn check_function_call(
     span: Span,
-    function_name: &mut String,
+    function_name: &str,
     given_args: &mut [Expression],
-    expected_return: Option<&Type>,
     type_scope: &mut TypeScope,
 ) -> Result<Type, TypeCheckError> {
     let given_types = given_args
@@ -139,11 +119,16 @@ pub fn check_function_call(
         .map(|a| check_types_expression(a, type_scope).cloned())
         .collect::<Result<Vec<_>, _>>()?;
 
-    let Some(id) = type_scope.find(function_name) else {
-        return Err(TypeCheckErrorKind::IdentifierNotFound(function_name.clone()).at(span));
-    };
-    let Type::Function(function_type) = type_scope.binding(id) else {
-        return Err(TypeCheckErrorKind::NotCallableIdentifer(function_name.clone()).at(span));
+    let function_type = match type_scope.lookup(function_name) {
+        Some(Type::Function(function_type)) => FunctionType::clone(function_type),
+        Some(_) => {
+            return Err(
+                TypeCheckErrorKind::NotCallableIdentifer(function_name.to_string()).at(span),
+            );
+        }
+        None => {
+            return Err(TypeCheckErrorKind::IdentifierNotFound(function_name.to_string()).at(span));
+        }
     };
     if given_args.len() != function_type.args.len() {
         return Err(TypeCheckErrorKind::IncorrectNumberOfArgs {
@@ -153,21 +138,6 @@ pub fn check_function_call(
         .at(span));
     }
 
-    let function_type = if let Some(template) = type_scope.generic_template(id) {
-        let concrete = infer_generics(
-            &template.signature.generics,
-            &function_type.args,
-            &given_types,
-            expected_return.map(|e| (&function_type.return_type, e)),
-        )
-        .map_err(|e| e.at(span))?;
-        let (instance_name, instance_type) = type_scope.instantiate_function(id, &concrete)?;
-        *function_name = instance_name;
-        instance_type
-    } else {
-        FunctionType::clone(function_type)
-    };
-
     given_args
         .iter()
         .zip(given_types)
@@ -176,77 +146,15 @@ pub fn check_function_call(
     Ok(function_type.return_type)
 }
 
-fn infer_generics(
-    generics: &[String],
-    args: &[Type],
-    given_types: &[Type],
-    return_types: Option<(&Type, &Type)>,
-) -> Result<Vec<Type>, TypeCheckErrorKind> {
-    let mut bound = vec![None; generics.len()];
-    for (expected, got) in args.iter().zip(given_types).chain(return_types) {
-        bind_generics(expected, got, generics, &mut bound);
-    }
-    bound
-        .into_iter()
-        .zip(generics)
-        .map(|(t, name)| t.ok_or_else(|| TypeCheckErrorKind::CannotInferGeneric(name.clone())))
-        .collect()
-}
-
-/// Infers concrete types for `generics` by matching a parameter type (`expected`) against the
-/// argument's type (`got`), through struct type arguments.
-fn bind_generics(expected: &Type, got: &Type, generics: &[String], bound: &mut [Option<Type>]) {
-    match (expected, got) {
-        (Type::Named { name, .. }, _) if let Some(i) = generics.iter().position(|g| g == name) => {
-            bound[i].get_or_insert_with(|| got.clone());
-        }
-        (
-            Type::Named {
-                name,
-                concrete_generics,
-                ..
-            },
-            _,
-        ) if let Some((got_name, got_generics)) = name_with_generics(got)
-            && name == got_name =>
-        {
-            for (e, g) in concrete_generics.iter().zip(got_generics) {
-                bind_generics(e, g, generics, bound);
-            }
-        }
-        _ => {}
-    }
-}
-
-fn name_with_generics(t: &Type) -> Option<(&str, &[Type])> {
-    match t {
-        Type::Named {
-            name,
-            concrete_generics,
-            ..
-        } => Some((name, concrete_generics)),
-        Type::Struct(def) => Some((&def.name, &def.concrete_generics)),
-        _ => None,
-    }
-}
-
 pub fn check_struct_instantiation(
     span: Span,
     struct_type_name: &str,
-    concrete_generics: &[Type],
     fields: &mut [(String, Expression)],
     type_scope: &mut TypeScope,
 ) -> Result<Type, TypeCheckError> {
     match type_scope.lookup(struct_type_name) {
-        Some(Type::Struct(_)) => {
-            let struct_type = Type::Named {
-                name: struct_type_name.to_string(),
-                concrete_generics: concrete_generics.to_vec(),
-                span,
-            };
-            let Type::Struct(struct_def) = type_scope.resolve(&struct_type)?.into_owned() else {
-                unreachable!()
-            };
+        Some(Type::Struct(struct_def)) => {
+            let struct_def = Rc::clone(struct_def);
             for (field_name, field_expr) in fields.iter_mut() {
                 let Some(field) = struct_def.fields.iter().find(|f| f.name == *field_name) else {
                     return Err(TypeCheckErrorKind::NoSuchField {
@@ -682,8 +590,8 @@ mod test {
     }
 
     #[test]
-    fn unknown_generic_argument_error_points_at_argument() {
-        let source = "struct N<T> { v: T, } struct B { c: N<Missing>, }";
+    fn unknown_field_type_error_points_at_type() {
+        let source = "struct B { c: Missing, }";
         let error = check(source).unwrap_err();
         assert!(matches!(&error.kind, TypeCheckErrorKind::UnknownType(name) if name == "Missing"));
         assert_eq!(
@@ -785,13 +693,6 @@ mod test {
     }
 
     #[test]
-    fn supports_forward_referenced_generic_argument_by_value() -> Result<(), TypeCheckError> {
-        check(
-            "struct M { n: N<B>, } struct N<T> { v: T, } struct B { x: number, }              def f(m: M): number { return m.n.v.x; }",
-        )
-    }
-
-    #[test]
     fn supports_forward_referenced_enum_field() -> Result<(), TypeCheckError> {
         check("struct S { k: K, } enum K { One, Two, } let s = S { k: K::Two };")
     }
@@ -801,7 +702,6 @@ mod test {
         for source in [
             "struct A { b: B, } struct B { a: A, }",
             "struct A { b: B, } struct B { c: C, } struct C { a: A, }",
-            "struct M { n: N<M>, } struct N<T> { v: T, }",
         ] {
             expect_err!(source, TypeCheckErrorKind::RecursiveStruct(_));
         }

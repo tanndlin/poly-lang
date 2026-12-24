@@ -64,13 +64,8 @@ impl StatementOrExpression {
                         enum_name: name, ..
                     } => names.push(name.clone()),
                     ExpressionKind::StructInstantiation {
-                        struct_type_name,
-                        concrete_generics,
-                        ..
-                    } => {
-                        names.push(struct_type_name.clone());
-                        concrete_generics.references(names);
-                    }
+                        struct_type_name, ..
+                    } => names.push(struct_type_name.clone()),
                     _ => {}
                 },
                 _ => {}
@@ -83,21 +78,14 @@ impl StatementOrExpression {
 impl References for Type {
     fn references(&self, names: &mut Vec<String>) {
         match self {
-            Type::Named {
-                name,
-                concrete_generics,
-                ..
-            } => {
-                names.push(name.clone());
-                concrete_generics.references(names);
-            }
+            Type::Named { name, .. } => names.push(name.clone()),
             Type::Struct(s) => names.push(s.name.clone()),
             Type::Enum(e) => names.push(e.name.clone()),
             Type::Function(f) => {
                 f.args.references(names);
                 f.return_type.references(names);
             }
-            Type::Number | Type::Boolean | Type::Unit | Type::Generic(_) => {}
+            Type::Number | Type::Boolean | Type::Unit => {}
         }
     }
 }

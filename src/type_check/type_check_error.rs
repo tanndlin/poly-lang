@@ -18,11 +18,6 @@ pub enum TypeCheckErrorKind {
         expected: usize,
         given: usize,
     },
-    IncorrectNumberOfGenerics {
-        name: String,
-        expected: usize,
-        given: usize,
-    },
     NotAStruct(String),
     NotAnEnum(String),
     NoSuchField {
@@ -43,7 +38,6 @@ pub enum TypeCheckErrorKind {
     },
     DuplicateIdentifiers(String),
     UnknownType(String),
-    CannotInferGeneric(String),
     RecursiveStruct(String),
     BranchTypeMismatch {
         expected: Box<Type>,
@@ -82,14 +76,6 @@ impl fmt::Display for TypeCheckErrorKind {
                     "Incorrect number of args passed to function. Expected: ({expected}), got: ({given})"
                 )
             }
-            Self::IncorrectNumberOfGenerics {
-                name,
-                expected,
-                given,
-            } => write!(
-                f,
-                "Incorrect number of generics passed to ({name}). Expected: ({expected}), got: ({given})"
-            ),
             Self::NotAStruct(given_type) => write!(f, "Type: ({given_type}) is not a struct"),
             Self::NotAnEnum(given_type) => write!(f, "Type: ({given_type}) is not an enum"),
             Self::NoSuchField {
@@ -117,7 +103,6 @@ impl fmt::Display for TypeCheckErrorKind {
             ),
             Self::DuplicateIdentifiers(ident) => write!(f, "Identifier ({ident}) already exists"),
             Self::UnknownType(name) => write!(f, "Unknown type ({name})"),
-            Self::CannotInferGeneric(name) => write!(f, "Cannot infer generic type {name}"),
             Self::RecursiveStruct(name) => write!(f, "Recursive struct ({name}) has infinite size"),
             Self::BranchTypeMismatch { expected, got } => write!(
                 f,

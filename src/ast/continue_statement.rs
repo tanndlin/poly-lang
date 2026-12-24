@@ -4,6 +4,7 @@ use crate::types::Span;
 
 #[derive(Debug, Clone)]
 pub struct ContinueStatement {
+    #[allow(dead_code, reason = "kept for error messages from the mesh backend")]
     pub span: Span,
 }
 

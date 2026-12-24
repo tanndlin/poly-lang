@@ -3,8 +3,7 @@ use crate::{
     lex::lex,
     parse::{MAX_DEPTH, Parser},
     parse::{ParseErrorKind, parse, parse_expression::parse_expression},
-    type_check::Type,
-    types::{Position, Span},
+    types::Position,
 };
 
 macro_rules! test_parse_expression {
@@ -519,18 +518,7 @@ fn parse_struct_instantiation() {
 }
 
 #[test]
-fn parse_generic_struct_instantiation() {
-    test_parse_expression!("P<number> { x: 1 }", "P<number> { x: 1 }");
-    test_parse_expression!("P<number> {}", "P<number> {  }");
-    test_parse_expression!(
-        "P<N<number>, N<bool>> { x: 1 }",
-        "P<N<number>, N<bool>> { x: 1 }"
-    );
-    integration_test!("let p = P<number> { x: 1 };", "let p = P<number> { x: 1 }");
-}
-
-#[test]
-fn parse_less_than_is_not_generic_struct() {
+fn parse_less_than_before_identifier() {
     test_parse_expression!("a < b", "(< a b)");
     test_parse_expression!("foo(a < b, c > d)", "foo((< a b), (> c d))");
     integration_test!("if a < b { c++; }", "if (< a b) {\n(++ c)\n}");
@@ -584,151 +572,14 @@ fn expect_field_name_in_struct_access() {
 }
 
 #[test]
-fn parse_generic_struct_definition() {
-    let program = parse(lex("struct N<T> { value: T, next: N }", 0).unwrap()).unwrap();
-    let StatementOrExpression::Statement(statement) = &program.block.children[0] else {
-        panic!("expected a statement, got {program}");
-    };
-    let Statement::StructDefinition(def) = statement.as_ref() else {
-        panic!("expected a struct definition, got {statement}");
-    };
-    assert_eq!(def.generics, vec!["T".to_string()]);
-    assert_eq!(
-        def.fields[0].ftype,
-        Type::Named {
-            name: "T".to_string(),
-            concrete_generics: vec![],
-            span: Span::default(),
-        }
-    );
-}
-
-#[test]
-fn non_generic_struct_has_no_generics() {
-    let program = parse(lex("struct P { x: number }", 0).unwrap()).unwrap();
-    let StatementOrExpression::Statement(statement) = &program.block.children[0] else {
-        panic!("expected a statement, got {program}");
-    };
-    let Statement::StructDefinition(def) = statement.as_ref() else {
-        panic!("expected a struct definition, got {statement}");
-    };
-    assert_eq!(def.generics, Vec::<String>::new());
-}
-
-#[test]
-fn expect_generic_name_in_struct_definition() {
-    for code in ["struct N<*T> { }", "struct N<1> { }", "struct N<> { }"] {
-        let err = parse(lex(code, 0).unwrap()).unwrap_err();
-        assert!(
-            matches!(err.kind, ParseErrorKind::Expected { expected, .. } if expected == "generic name"),
-            "expected generic name error for {code}, got {err:?}"
-        );
+fn reject_generics() {
+    for code in [
+        "struct N<T> { value: number }",
+        "def id<T>(x: number) { }",
+        "let n: N<number> = x;",
+    ] {
+        assert!(parse(lex(code, 0).unwrap()).is_err(), "{code}");
     }
-}
-
-fn function_generics(code: &str) -> Vec<String> {
-    let program = parse(lex(code, 0).unwrap()).unwrap();
-    let StatementOrExpression::Statement(statement) = &program.block.children[0] else {
-        panic!("expected a statement, got {program}");
-    };
-    let Statement::FunctionDefinition(def) = statement.as_ref() else {
-        panic!("expected a function definition, got {statement}");
-    };
-    def.signature.generics.clone()
-}
-
-#[test]
-fn parse_generic_function_definition() {
-    assert_eq!(
-        function_generics("def id<T>(x: T): T { return x; }"),
-        vec!["T".to_string()]
-    );
-}
-
-#[test]
-fn non_generic_function_has_no_generics() {
-    assert_eq!(
-        function_generics("def f(x: number): number { return x; }"),
-        Vec::<String>::new()
-    );
-}
-
-#[test]
-fn expect_close_angle_in_generic_function_definition() {
-    let err = parse(lex("def f<T(x: T) { }", 0).unwrap()).unwrap_err();
-    assert!(matches!(err.kind, ParseErrorKind::Expected { expected, .. } if expected == ">"));
-}
-
-#[test]
-fn expect_close_angle_in_generic_struct_definition() {
-    let err = parse(lex("struct N<T { }", 0).unwrap()).unwrap_err();
-    assert!(matches!(err.kind, ParseErrorKind::Expected { expected, .. } if expected == ">"));
-}
-
-fn declared_type(code: &str) -> Type {
-    let program = parse(lex(code, 0).unwrap()).unwrap();
-    let StatementOrExpression::Statement(statement) = &program.block.children[0] else {
-        panic!("expected a statement, got {program}");
-    };
-    let Statement::Declaration(declaration) = statement.as_ref() else {
-        panic!("expected a declaration, got {statement}");
-    };
-    declaration.annotation.clone().unwrap()
-}
-
-#[test]
-fn parse_type_arguments() {
-    assert_eq!(
-        declared_type("let n: Node<number> = x;").to_string(),
-        "Node<number>"
-    );
-    assert_eq!(
-        declared_type("let n: Node<bool> = x;").to_string(),
-        "Node<bool>"
-    );
-}
-
-#[test]
-fn parse_nested_type_arguments() {
-    assert_eq!(
-        declared_type("let n: Node<Node<number>> = x;").to_string(),
-        "Node<Node<number>>"
-    );
-}
-
-#[test]
-fn parse_type_arguments_in_function_signature() {
-    integration_test!(
-        "def f(n: Node<number>): Node<number> { return n; }",
-        "def f(n: Node<number>): Node<number> {return n}"
-    );
-}
-
-#[test]
-fn parse_generic_field_with_type_arguments() {
-    let program = parse(lex("struct N<T> { value: T, next: N<T> }", 0).unwrap()).unwrap();
-    let StatementOrExpression::Statement(statement) = &program.block.children[0] else {
-        panic!("expected a statement, got {program}");
-    };
-    let Statement::StructDefinition(def) = statement.as_ref() else {
-        panic!("expected a struct definition, got {statement}");
-    };
-    assert_eq!(def.fields[1].ftype.to_string(), "N<T>");
-}
-
-#[test]
-fn expect_close_angle_in_type_arguments() {
-    let err = parse(lex("let n: Node<number = x;", 0).unwrap()).unwrap_err();
-    assert!(matches!(err.kind, ParseErrorKind::Expected { expected, .. } if expected == ", or >"));
-}
-
-#[test]
-fn expect_type_in_type_arguments() {
-    let err = parse(lex("let n: Node<> = x;", 0).unwrap()).unwrap_err();
-    assert!(
-        matches!(err.kind, ParseErrorKind::Expected { expected, .. } if expected == "type"),
-        "{err:?}"
-    );
 }
 
 #[test]

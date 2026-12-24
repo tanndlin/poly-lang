@@ -56,7 +56,6 @@ pub enum ExpressionKind {
     FunctionCall(String, Vec<Expression>),
     StructInstantiation {
         struct_type_name: String,
-        concrete_generics: Vec<Type>,
         fields: Vec<(String, Expression)>,
     },
     StructAccess {
@@ -112,31 +111,16 @@ impl fmt::Display for ExpressionKind {
             ),
             ExpressionKind::StructInstantiation {
                 struct_type_name,
-                concrete_generics,
                 fields,
-            } => {
-                let generics = if concrete_generics.is_empty() {
-                    String::new()
-                } else {
-                    format!(
-                        "<{}>",
-                        concrete_generics
-                            .iter()
-                            .map(ToString::to_string)
-                            .collect::<Vec<_>>()
-                            .join(", ")
-                    )
-                };
-                write!(
-                    f,
-                    "{struct_type_name}{generics} {{ {} }}",
-                    fields
-                        .iter()
-                        .map(|(field_name, field_expr)| format!("{field_name}: {field_expr}"))
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                )
-            }
+            } => write!(
+                f,
+                "{struct_type_name} {{ {} }}",
+                fields
+                    .iter()
+                    .map(|(field_name, field_expr)| format!("{field_name}: {field_expr}"))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
             ExpressionKind::StructAccess { base, field_name } => {
                 write!(f, "{base}.{field_name}")
             }
