@@ -2,7 +2,7 @@ use crate::lex::LexerAtomType;
 
 #[derive(Debug, Clone, derive_more::Display)]
 pub enum AtomType {
-    Number(u64),
+    Number(f64),
     Boolean(bool),
 }
 

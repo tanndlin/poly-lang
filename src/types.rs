@@ -2,7 +2,7 @@ use std::fmt;
 
 use crate::{ast::OperatorType, lex::LexerAtomType};
 
-#[derive(Clone, Debug, PartialEq, Eq, derive_more::Display, derive_more::From)]
+#[derive(Clone, Debug, PartialEq, derive_more::Display, derive_more::From)]
 pub enum Token {
     Atom(LexerAtomType),
     Op(OperatorType),

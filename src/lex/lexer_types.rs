@@ -2,9 +2,9 @@ use std::{collections::VecDeque, fmt};
 
 use crate::types::{Span, Token};
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum LexerAtomType {
-    Number(u64),
+    Number(f64),
     Identifier(String),
     Semicolon,
     Colon,

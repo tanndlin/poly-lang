@@ -51,11 +51,25 @@ impl<'a> Lexer<'a> {
         })
     }
 
-    fn number(&mut self) -> Result<u64, LexError> {
-        let digits = self.chars.eat_while(|c| c.is_ascii_digit());
-        digits.parse::<u64>().map_err(|_| {
-            LexErrorKind::NumberTooLarge(digits.to_string()).at(self.start.to(self.span()))
-        })
+    fn number(&mut self) -> Result<f64, LexError> {
+        let rest = self.chars.rest();
+        self.chars.eat_while(|c| c.is_ascii_digit());
+        // Only a dot followed by a digit is a decimal point, so that `0..10` is still a range
+        let mut after = self.chars.rest().chars();
+        if after.next() == Some('.') && after.next().is_some_and(|c| c.is_ascii_digit()) {
+            self.chars.next();
+            self.chars.eat_while(|c| c.is_ascii_digit());
+        }
+
+        let literal = &rest[..rest.len() - self.chars.rest().len()];
+        // Parsing a f64 saturates to infinity instead of failing
+        literal
+            .parse::<f64>()
+            .ok()
+            .filter(|n| n.is_finite())
+            .ok_or_else(|| {
+                LexErrorKind::NumberTooLarge(literal.to_string()).at(self.start.to(self.span()))
+            })
     }
 
     fn identifier(&mut self) -> &'a str {
@@ -115,8 +129,8 @@ mod test {
         Token::Atom(LexerAtomType::Identifier(s.to_string()))
     }
 
-    fn num(n: u64) -> Token {
-        Token::Atom(LexerAtomType::Number(n))
+    fn num(n: impl Into<f64>) -> Token {
+        Token::Atom(LexerAtomType::Number(n.into()))
     }
 
     fn op(op: OperatorType) -> Token {
@@ -128,6 +142,20 @@ mod test {
     #[test]
     fn lex_number() {
         assert_eq!(lex("123"), [num(123)]);
+    }
+
+    #[test]
+    fn lex_decimal_number() {
+        assert_eq!(lex("1.5 0.25"), [num(1.5), num(0.25)]);
+    }
+
+    #[test]
+    fn lex_range_is_not_decimal() {
+        assert_eq!(lex("0..10"), [num(0), op(OperatorType::Range), num(10)]);
+        assert_eq!(
+            lex("0.5..=1.5"),
+            [num(0.5), op(OperatorType::RangeInclusive), num(1.5)]
+        );
     }
 
     #[test]
@@ -374,7 +402,7 @@ mod test {
 
     #[test]
     fn reject_number_too_large() {
-        let err = tokenize("99999999999999999999").unwrap_err();
+        let err = tokenize(&"9".repeat(400)).unwrap_err();
         assert!(matches!(err.kind, LexErrorKind::NumberTooLarge(_)));
     }
 

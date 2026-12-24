@@ -59,8 +59,7 @@ impl StatementOrExpression {
 impl Expression {
     fn compile(&self) -> Result<Value, CodegenError> {
         match &self.kind {
-            #[allow(clippy::cast_precision_loss)]
-            ExpressionKind::Atom(AtomType::Number(n)) => Ok(Value::Number(*n as f64)),
+            ExpressionKind::Atom(AtomType::Number(n)) => Ok(Value::Number(*n)),
             ExpressionKind::FunctionCall(name, args) => {
                 let args = args
                     .iter()
