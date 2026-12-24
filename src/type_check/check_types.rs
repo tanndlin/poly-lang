@@ -150,7 +150,7 @@ pub fn check_function_call(
         .collect::<Result<Vec<_>, _>>()?;
 
     let Some(id) = type_scope.find(function_name) else {
-        return Ok(Type::Unknown);
+        return Err(TypeCheckErrorKind::IdentifierNotFound(function_name.clone()).at(span));
     };
     let Type::Function(function_type) = type_scope.binding(id) else {
         return Err(TypeCheckErrorKind::NotCallableIdentifer(function_name.clone()).at(span));
@@ -327,7 +327,6 @@ pub fn expect_type(
 ) -> Result<(), TypeCheckError> {
     match (expected, got) {
         _ if expected == got => Ok(()),
-        (Type::Unknown, _) | (_, Type::Unknown) => Ok(()),
         (Type::Int(to), Type::Int(from)) if from.widens_to(*to) => Ok(()),
         (Type::Int(to), Type::Int(from)) if from.coerces_to(*to) => {
             narrow_expression(expression, expected, type_scope);
@@ -765,8 +764,11 @@ mod test {
     }
 
     #[test]
-    fn supports_any_number_of_args_to_extern() -> Result<(), TypeCheckError> {
-        check("f(1); f(1, 2, 3);")
+    fn type_error_for_calling_unknown_function() {
+        expect_err!(
+            "f(1);",
+            TypeCheckErrorKind::IdentifierNotFound(ref name) if name == "f"
+        );
     }
 
     #[test]

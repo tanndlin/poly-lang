@@ -11,7 +11,6 @@ pub fn unify<'a>(a: &'a Type, b: &'a Type) -> Option<&'a Type> {
             Some(a)
         }
         (Type::Function(f), _) if f.return_type == *b => Some(b),
-        (Type::Unknown, _) => Some(b),
         _ => None,
     }
 }
@@ -190,7 +189,7 @@ mod test {
     fn type_error_for_struct_in_binary_op() {
         for code in [
             "struct P { a: i64, } let p = P { a: 1 }; p % p;",
-            "struct P { a: i64, } let p = P { a: 1 }; p + f(1);",
+            "struct P { a: i64, } let p = P { a: 1 }; p + 1;",
             "struct P { a: i64, } let p = P { a: 1 }; p == p;",
         ] {
             let result = infer_last(code);
@@ -204,17 +203,6 @@ mod test {
                 ),
                 "expected TypeMismatch for {code}, got {result:?}"
             );
-        }
-    }
-
-    #[test]
-    fn struct_as_extern_arg() {
-        for code in [
-            "struct P { a: i64, } let p = P { a: 1 }; f(1, p);",
-            "struct P { a: i64, } let p = P { a: 1 }; f(1, 2, 3, 4, p);",
-        ] {
-            let result = infer_last(code);
-            assert!(result.is_ok(), "{code}: {result:?}");
         }
     }
 

@@ -270,7 +270,7 @@ impl ForLoop {
         let end = check_types_expression(&mut self.range.end, type_scope)?.clone();
 
         for (bound, span) in [(&start, self.range.start.span), (&end, self.range.end.span)] {
-            if *bound != Type::Unknown && !bound.is_number_type() {
+            if !bound.is_number_type() {
                 return Err(
                     TypeCheckErrorKind::mismatch(Type::Int(IntType::I64), bound.clone()).at(span),
                 );

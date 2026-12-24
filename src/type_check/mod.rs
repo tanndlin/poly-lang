@@ -40,7 +40,6 @@ pub enum Type {
     },
     Generic(String),
     Unit,
-    Unknown,
 }
 
 impl Type {
@@ -68,9 +67,7 @@ impl PartialEq for Type {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
             (Self::Int(a), Self::Int(b)) => a == b,
-            (Self::Boolean, Self::Boolean)
-            | (Self::Unit, Self::Unit)
-            | (Self::Unknown, Self::Unknown) => true,
+            (Self::Boolean, Self::Boolean) | (Self::Unit, Self::Unit) => true,
             (Self::Function(a), Self::Function(b)) => a == b,
             (Self::Struct(a), Self::Struct(b)) => a == b,
             (Self::Enum(a), Self::Enum(b)) => a == b,
@@ -130,7 +127,6 @@ impl fmt::Display for Type {
             Type::Int(int) => write!(f, "{int}"),
             Type::Function(_) => write!(f, "fn"),
             Type::Unit => write!(f, "()"),
-            Type::Unknown => write!(f, "Unknown"),
             Type::Boolean => write!(f, "bool"),
             Type::Struct(def) => write_generic_name(f, &def.name, &def.concrete_generics),
             Type::Enum(def) => write!(f, "{}", def.name),
