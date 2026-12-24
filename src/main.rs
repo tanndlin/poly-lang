@@ -27,7 +27,8 @@ fn parse_cell_size(s: &str) -> Result<f32, String> {
     }
 }
 
-const STACK_SIZE: usize = 8 * 1024 * 1024;
+/// Enough for `MAX_CALL_DEPTH` calls, even when each one is deeply nested
+const STACK_SIZE: usize = 64 * 1024 * 1024;
 
 fn main() {
     let style = Style::new(stderr().is_terminal());

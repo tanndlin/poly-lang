@@ -65,13 +65,17 @@ impl Builtin {
 fn solid(args: &[Value], index: usize) -> Shape {
     match &args[index] {
         Value::Shape(shape) => shape.clone(),
-        Value::Number(_) => unreachable!("argument {index} was type checked as a solid"),
+        Value::Number(_) | Value::Unit => {
+            unreachable!("argument {index} was type checked as a solid")
+        }
     }
 }
 
 fn number(args: &[Value], index: usize) -> f32 {
     match args[index] {
         Value::Number(n) => n,
-        Value::Shape(_) => unreachable!("argument {index} was type checked as a number"),
+        Value::Shape(_) | Value::Unit => {
+            unreachable!("argument {index} was type checked as a number")
+        }
     }
 }

@@ -2,19 +2,22 @@ mod evaluation_error;
 mod primitive;
 mod scope;
 mod shape;
+mod symbol_table;
 
 pub use evaluation_error::{EvaluationError, EvaluationErrorKind};
 pub use primitive::{Cuboid, Primitive, Sphere};
 pub use shape::Shape;
 
+use std::rc::Rc;
+
 use crate::{
     ast::{
-        AssignOp, Assignment, AtomType, BinaryOp, Expression, ExpressionKind, Program, Statement,
-        StatementOrExpression, UnaryOp,
+        AssignOp, Assignment, AtomType, BinaryOp, Block, Expression, ExpressionKind,
+        FunctionDefinition, Program, ReturnStatement, Statement, StatementOrExpression, UnaryOp,
     },
     builtins::Builtin,
-    error::At,
-    evaluation::scope::Scope,
+    error::{At, ResultAt},
+    evaluation::{scope::Scope, symbol_table::SymbolTable},
     types::Span,
 };
 
@@ -23,48 +26,117 @@ use crate::{
 pub enum Value {
     Number(f32),
     Shape(Shape),
+    /// What a function without a return type gives back
+    #[from(skip)]
+    Unit,
+}
+
+/// What to do after running a statement
+enum Flow {
+    Next,
+    /// Leave the function with this value
+    Return(Value),
 }
 
 impl Program {
     pub fn evaluate(&self) -> Result<Value, EvaluationError> {
-        let mut scope = Scope::default();
-        let mut last = None;
-        for child in &self.block.children {
-            if let Some(value) = child.evaluate(&mut scope)? {
-                last = Some(value);
-            }
-        }
+        let mut symbols = SymbolTable::default();
+        self.block.discover(&mut symbols);
 
-        last.ok_or_else(|| EvaluationErrorKind::DidNotExport.at(Span::default()))
+        let mut scope = Scope::new(symbols);
+        self.block.evaluate(&mut scope)?;
+        scope
+            .exported
+            .ok_or_else(|| EvaluationErrorKind::DidNotExport.at(Span::default()))
+    }
+}
+
+impl Block {
+    fn evaluate(&self, scope: &mut Scope) -> Result<Flow, EvaluationError> {
+        scope.with_block(|scope| {
+            for child in &self.children {
+                if let Flow::Return(value) = child.evaluate(scope)? {
+                    return Ok(Flow::Return(value));
+                }
+            }
+            Ok(Flow::Next)
+        })
     }
 }
 
 impl StatementOrExpression {
-    /// Returns the value if this is an export
-    pub fn evaluate(&self, scope: &mut Scope) -> Result<Option<Value>, EvaluationError> {
+    fn evaluate(&self, scope: &mut Scope) -> Result<Flow, EvaluationError> {
         match self {
-            StatementOrExpression::Statement(statement) => match statement.as_ref() {
-                Statement::Export(export) => export.value.evaluate(scope).map(Some),
-                Statement::Assignment(assignment) => assignment.evaluate(scope).map(|()| None),
-                Statement::Declaration(d) => {
-                    let value = d.value.evaluate(scope)?;
-                    scope.insert(d.ident.clone(), value);
-                    Ok(None)
-                }
-                Statement::ForLoop(_) => todo!(),
-                Statement::FunctionDefinition(_) => todo!(),
-                Statement::StructDefinition(_) => todo!(),
-                Statement::EnumDefinition(_) => todo!(),
-                Statement::Return(_) => todo!(),
-                Statement::WhileLoop(_) => todo!(),
-                Statement::Break(_) => todo!(),
-                Statement::Continue(_) => todo!(),
-            },
+            StatementOrExpression::Statement(statement) => statement.evaluate(scope),
             StatementOrExpression::Expression(expression) => {
                 expression.evaluate(scope)?;
-                Ok(None)
+                Ok(Flow::Next)
             }
         }
+    }
+}
+
+impl Statement {
+    fn evaluate(&self, scope: &mut Scope) -> Result<Flow, EvaluationError> {
+        match self {
+            Statement::Export(export) => {
+                scope.exported = Some(export.value.evaluate(scope)?);
+            }
+            Statement::Assignment(assignment) => assignment.evaluate(scope)?,
+            Statement::Declaration(d) => {
+                let value = d.value.evaluate(scope)?;
+                scope.insert(d.ident.clone(), value);
+            }
+            // Already found by `discover`
+            Statement::FunctionDefinition(_) => {}
+            Statement::Return(statement) => return statement.evaluate(scope).map(Flow::Return),
+            Statement::ForLoop(_) => todo!(),
+            Statement::StructDefinition(_) => todo!(),
+            Statement::EnumDefinition(_) => todo!(),
+            Statement::WhileLoop(_) => todo!(),
+            Statement::Break(_) => todo!(),
+            Statement::Continue(_) => todo!(),
+        }
+        Ok(Flow::Next)
+    }
+}
+
+impl ReturnStatement {
+    fn evaluate(&self, scope: &mut Scope) -> Result<Value, EvaluationError> {
+        if !scope.in_function() {
+            return Err(EvaluationErrorKind::OutsideFunction.at(self.span));
+        }
+        match &self.expr {
+            Some(expr) => expr.evaluate(scope),
+            None => Ok(Value::Unit),
+        }
+    }
+}
+
+impl FunctionDefinition {
+    fn call(
+        &self,
+        args: Vec<Value>,
+        span: Span,
+        scope: &mut Scope,
+    ) -> Result<Value, EvaluationError> {
+        let names = self.signature.args.iter().map(|arg| arg.name.clone());
+        let flow = scope
+            .with_function(names.zip(args).collect(), |scope| self.body.evaluate(scope))
+            .at(span)??;
+        Ok(match flow {
+            Flow::Return(value) => value,
+            Flow::Next => Value::Unit,
+        })
+    }
+}
+
+fn undeclared_variable(name: &str, scope: &Scope) -> EvaluationErrorKind {
+    let is_function = scope.symbols.functions.contains_key(name) || Builtin::find(name).is_some();
+    if scope.in_function() && !is_function {
+        EvaluationErrorKind::NotInFunction(name.to_string())
+    } else {
+        EvaluationErrorKind::NotAVariable(name.to_string())
     }
 }
 
@@ -82,10 +154,10 @@ impl Assignment {
             }
         };
 
-        let variable = scope
-            .lookup_mut(name)
-            .ok_or_else(|| EvaluationErrorKind::NotAVariable(name.clone()).at(self.lhs.span))?;
-        *variable = value;
+        match scope.lookup_mut(name) {
+            Some(variable) => *variable = value,
+            None => return Err(undeclared_variable(name, scope).at(self.lhs.span)),
+        }
         Ok(())
     }
 }
@@ -120,17 +192,20 @@ impl Expression {
                     .iter()
                     .map(|arg| arg.evaluate(scope))
                     .collect::<Result<Vec<_>, _>>()?;
-                match Builtin::find(function_name) {
-                    Some(builtin) => Ok((builtin.call)(&args)),
-                    None => todo!("call {function_name}"),
+                // The program's own functions come first, so that they can replace builtins
+                if let Some(def) = scope.symbols.functions.get(function_name) {
+                    return Rc::clone(def).call(args, self.span, scope);
                 }
+                let builtin = Builtin::find(function_name)
+                    .expect("type checker only allows calling functions that exist");
+                Ok((builtin.call)(&args))
             }
             ExpressionKind::Atom(AtomType::Number(n)) => Ok(Value::Number(*n)),
             ExpressionKind::Atom(_) => todo!(),
             ExpressionKind::Variable { name } => scope
                 .lookup(name)
                 .cloned()
-                .ok_or_else(|| EvaluationErrorKind::NotAVariable(name.clone()).at(self.span)),
+                .ok_or_else(|| undeclared_variable(name, scope).at(self.span)),
             ExpressionKind::Binary(op, lhs, rhs) => {
                 let lhs = lhs.evaluate(scope)?;
                 let rhs = rhs.evaluate(scope)?;
@@ -138,7 +213,9 @@ impl Expression {
             }
             ExpressionKind::Unary(UnaryOp::Negate, inner) => match inner.evaluate(scope)? {
                 Value::Number(n) => Ok(Value::Number(-n)),
-                Value::Shape(_) => unreachable!("type checker only allows negating numbers"),
+                Value::Shape(_) | Value::Unit => {
+                    unreachable!("type checker only allows negating numbers")
+                }
             },
             ExpressionKind::Unary(UnaryOp::Not, _) => todo!(),
             ExpressionKind::Postfix(_, _) => todo!(),
@@ -154,16 +231,22 @@ impl Expression {
 #[cfg(test)]
 mod tests {
     use crate::{
-        evaluation::{Cuboid, Primitive, Shape, Sphere, Value},
+        evaluation::{
+            Cuboid, EvaluationError, EvaluationErrorKind, Primitive, Shape, Sphere, Value,
+        },
         lex::lex,
         parse::parse,
         type_check::check_types,
     };
 
-    fn compile(input: &str) -> Value {
+    fn evaluate(input: &str) -> Result<Value, EvaluationError> {
         let mut program = parse(lex(input, 0).unwrap()).unwrap();
         check_types(&mut program).unwrap();
-        program.evaluate().unwrap()
+        program.evaluate()
+    }
+
+    fn compile(input: &str) -> Value {
+        evaluate(input).unwrap()
     }
 
     #[test]
@@ -281,6 +364,94 @@ mod tests {
         assert_eq!(
             shape.get_bounds().to_string(),
             "(-5.5, -1, -0.5) to (-4.5, 1, 2.5)"
+        );
+    }
+
+    #[test]
+    fn calls_functions() {
+        for (input, expected) in [
+            ("def f(r: number): solid { sphere(r) } export f(3);", 3.0),
+            (
+                "def f(r: number): solid { return sphere(r); } export f(3);",
+                3.0,
+            ),
+            ("def f(): number { 4 } export sphere(f() + 1);", 5.0),
+            (
+                "def sub(a: number, b: number): number { a - b } export sphere(sub(5, 2));",
+                3.0,
+            ),
+            ("def f(s: solid): solid { s } export sphere(2) => f();", 2.0),
+        ] {
+            assert_eq!(compile(input), sphere(expected), "{input}");
+        }
+    }
+
+    #[test]
+    fn functions_can_be_called_before_definition() {
+        assert_eq!(
+            compile(
+                "export f(1); def f(r: number): solid { g(r + 1) } def g(r: number): solid { sphere(r) }"
+            ),
+            sphere(2.0)
+        );
+    }
+
+    #[test]
+    fn return_skips_rest_of_function() {
+        assert_eq!(
+            compile("def f(): number { return 1; return 2; } export sphere(f());"),
+            sphere(1.0)
+        );
+    }
+
+    #[test]
+    fn functions_can_replace_builtins() {
+        assert_eq!(
+            compile("def box(n: number): solid { sphere(n) } export box(2);"),
+            sphere(2.0)
+        );
+    }
+
+    #[test]
+    fn functions_have_their_own_variables() {
+        assert_eq!(
+            compile(
+                "def f(r: number): number { let x = 9; r = r + x; r } let r = 1; let x = 2; f(r); export sphere(r + x);"
+            ),
+            sphere(3.0)
+        );
+    }
+
+    #[test]
+    fn functions_cannot_use_outside_variables() {
+        for input in [
+            "let r = 1; def f(): solid { sphere(r) } export f();",
+            "let r = 1; def f() { r = 2; } f(); export sphere(r);",
+        ] {
+            let err = evaluate(input).unwrap_err();
+            assert!(
+                matches!(err.kind, EvaluationErrorKind::NotInFunction(ref name) if name == "r"),
+                "{input}: {err}"
+            );
+        }
+    }
+
+    #[test]
+    fn error_for_endless_recursion() {
+        let err =
+            evaluate("def f(n: number): number { f(n + 1) } export sphere(f(0));").unwrap_err();
+        assert!(
+            matches!(err.kind, EvaluationErrorKind::TooManyCalls),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn error_for_return_outside_function() {
+        let err = evaluate("return 1;").unwrap_err();
+        assert!(
+            matches!(err.kind, EvaluationErrorKind::OutsideFunction),
+            "{err}"
         );
     }
 }

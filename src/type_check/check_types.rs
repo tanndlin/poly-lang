@@ -110,7 +110,7 @@ pub fn check_binary(
 
     if let Some((operand_type, span)) = [(lhs_type, lhs_span), (rhs_type, rhs_span)]
         .into_iter()
-        .find(|(t, _)| matches!(t, Type::Struct(_) | Type::Solid))
+        .find(|(t, _)| matches!(t, Type::Struct(_) | Type::Solid | Type::Unit))
     {
         return Err(TypeCheckErrorKind::mismatch(Type::Number, operand_type.clone()).at(span));
     }
@@ -559,6 +559,18 @@ mod test {
     fn type_error_for_negating_non_number() {
         expect_mismatch!("-sphere(1);");
         expect_mismatch!("-true;");
+        expect_mismatch!("def f() {} -f();");
+    }
+
+    #[test]
+    fn type_error_for_exporting_non_solid() {
+        expect_mismatch!("export 5;");
+        expect_mismatch!("def f() {} export f();");
+    }
+
+    #[test]
+    fn type_error_for_unit_in_binary_op() {
+        expect_mismatch!("def f() {} f() + f();");
     }
 
     #[test]

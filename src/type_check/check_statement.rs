@@ -145,7 +145,10 @@ impl Statement {
                 s.declare(type_scope)?;
                 check_struct(s, type_scope)
             }
-            Self::Export(s) => check_types_expression(&mut s.value, type_scope).map(|_| ()),
+            Self::Export(s) => {
+                let got = check_types_expression(&mut s.value, type_scope)?.clone();
+                expect_type(&s.value, &Type::Solid, &got)
+            }
             Self::Return(s) => s.check_types(type_scope),
             Self::WhileLoop(s) => s.check_types(type_scope),
             Self::EnumDefinition(s) => s.check_types(type_scope),
