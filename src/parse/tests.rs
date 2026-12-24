@@ -407,130 +407,11 @@ fn parse_function_empty_return() {
 }
 
 #[test]
-fn parse_index() {
-    test_parse_expression!("a[0]", "(a[0])");
-    test_parse_expression!("a [ 0 ]", "(a[0])");
-}
-
-#[test]
-fn parse_index_with_expression() {
-    test_parse_expression!("a[i]", "(a[i])");
-    test_parse_expression!("a[i + 1]", "(a[(+ i 1)])");
-    test_parse_expression!("a[(i + 1) * 2]", "(a[(* (+ i 1) 2)])");
-}
-
-#[test]
-fn parse_chained_index() {
-    test_parse_expression!("a[0][1]", "((a[0])[1])");
-    test_parse_expression!("a[0][1][2]", "(((a[0])[1])[2])");
-}
-
-#[test]
-fn parse_nested_index() {
-    test_parse_expression!("a[b[0]]", "(a[(b[0])])");
-    test_parse_expression!("a[b[c[0]]]", "(a[(b[(c[0])])])");
-}
-
-#[test]
-fn parse_index_binds_tighter_than_infix() {
-    test_parse_expression!("a[0] + 1", "(+ (a[0]) 1)");
-    test_parse_expression!("1 + a[0]", "(+ 1 (a[0]))");
-    test_parse_expression!("a[0] + b[1]", "(+ (a[0]) (b[1]))");
-    test_parse_expression!("1 + a[0] * 2", "(+ 1 (* (a[0]) 2))");
-    test_parse_expression!("a[0] < b[1] && c[2]", "(&& (< (a[0]) (b[1])) (c[2]))");
-}
-
-#[test]
-fn parse_index_binds_tighter_than_prefix() {
-    test_parse_expression!("-a[0]", "(- (a[0]))");
-    test_parse_expression!("!a[0]", "(! (a[0]))");
-}
-
-#[test]
-fn parse_index_on_parenthesized_expression() {
-    test_parse_expression!("(a)[0]", "(a[0])");
-    test_parse_expression!("(a + b)[0]", "((+ a b)[0])");
-}
-
-#[test]
-fn parse_index_on_function_call() {
-    test_parse_expression!("foo()[0]", "(foo()[0])");
-    test_parse_expression!("foo(1, 2)[i]", "(foo(1, 2)[i])");
-}
-
-#[test]
-fn parse_index_as_function_arg() {
-    test_parse_expression!("foo(a[0])", "foo((a[0]))");
-    test_parse_expression!("foo(a[0], b[i + 1])", "foo((a[0]), (b[(+ i 1)]))");
-}
-
-#[test]
-fn parse_increment_on_index() {
-    test_parse_expression!("a[0]++", "(++ (a[0]))");
-    test_parse_expression!("a[i]--", "(-- (a[i]))");
-    integration_test!("a[0]++;", "(++ (a[0]))");
-}
-
-#[test]
-fn parse_increment_inside_index() {
-    test_parse_expression!("a[i++]", "(a[(++ i)])");
-}
-
-#[test]
-fn parse_index_in_declaration() {
-    integration_test!("let x = a[0];", "let x = (a[0])");
-    integration_test!(
-        "let x = a[i] + a[i + 1];",
-        "let x = (+ (a[i]) (a[(+ i 1)]))"
-    );
-}
-
-#[test]
-fn parse_assign_to_index() {
-    integration_test!("a[0] = 5;", "(a[0]) = 5");
-    integration_test!("a[i] = a[i] + 1;", "(a[i]) = (+ (a[i]) 1)");
-    integration_test!("a[0][1] = 5;", "((a[0])[1]) = 5");
-}
-
-#[test]
-fn parse_compound_assign_to_index() {
-    integration_test!("a[0] += 1;", "(a[0]) += 1");
-    integration_test!("a[i] -= 2;", "(a[i]) -= 2");
-    integration_test!("a[i] *= 3;", "(a[i]) *= 3");
-}
-
-#[test]
-fn parse_index_in_while_loop() {
-    integration_test!(
-        "while (a[i] < 10) { a[i] = a[i] + 1; }",
-        "while (< (a[i]) 10) {\n(a[i]) = (+ (a[i]) 1)\n}"
-    );
-}
-
-#[test]
-fn reject_unclosed_index() {
-    assert!(parse(lex("a[0;", 0).unwrap()).is_err());
-    assert!(parse(lex("let x = a[0;", 0).unwrap()).is_err());
-    assert!(parse(lex("a[b[0];", 0).unwrap()).is_err());
-}
-
-#[test]
-fn reject_empty_index() {
-    assert!(parse(lex("a[];", 0).unwrap()).is_err());
-}
-
-#[test]
-fn reject_unmatched_close_bracket() {
-    assert!(parse(lex("a];", 0).unwrap()).is_err());
-    assert!(parse(lex("a[0]];", 0).unwrap()).is_err());
-}
-
-#[test]
 fn expression_spans() {
     let mut tokens = Parser::new(
         lex(
             "1 +
-  foo(-a, (b)[0])",
+  foo(-a, (b).cd)",
             0,
         )
         .unwrap(),
@@ -700,22 +581,12 @@ c = 'x'"
         "let c = 'a'
 c += 'a'"
     );
-    integration_test!(
-        "let s: *char = str; s[0] = 'x';",
-        "let s = str
-(s[0]) = 'x'"
-    );
 }
 
 #[test]
 fn parse_char_as_function_arg() {
     integration_test!("putchar('h');", "putchar('h')");
     integration_test!(r"f('a', '\n');", r"f('a', '\n')");
-}
-
-#[test]
-fn parse_char_as_index() {
-    test_parse_expression!("a['a']", "(a['a'])");
 }
 
 #[test]
@@ -785,7 +656,6 @@ fn parse_struct_access() {
 fn parse_arrow_access() {
     test_parse_expression!("p->x", "(* p).x");
     test_parse_expression!("p->next->x", "(* (* p).next).x");
-    test_parse_expression!("p->arr[0]", "((* p).arr[0])");
     test_parse_expression!("a.p->x", "(* a.p).x");
     integration_test!("p->x = 3;", "(* p).x = 3");
 }
@@ -1025,11 +895,6 @@ fn parse_address_of() {
 }
 
 #[test]
-fn parse_address_of_index() {
-    test_parse_expression!("&a[1]", "(& (a[1]))");
-}
-
-#[test]
 fn parse_deref() {
     test_parse_expression!("*p", "(* p)");
     test_parse_expression!("**pp", "(* (* pp))");
@@ -1042,12 +907,6 @@ fn parse_deref_binds_tighter_than_infix() {
     test_parse_expression!("a * *p", "(* a (* p))");
     test_parse_expression!("*a * *b", "(* (* a) (* b))");
     test_parse_expression!("*p == *q", "(== (* p) (* q))");
-}
-
-#[test]
-fn parse_index_binds_tighter_than_deref() {
-    test_parse_expression!("*p[0]", "(* (p[0]))");
-    test_parse_expression!("(*p)[0]", "((* p)[0])");
 }
 
 #[test]
@@ -1067,7 +926,6 @@ fn parse_field_access_through_deref() {
 fn parse_chained_field_access() {
     test_parse_expression!("q.p.a", "q.p.a");
     test_parse_expression!("(*r).p.a", "(* r).p.a");
-    test_parse_expression!("a[0].x", "(a[0]).x");
     test_parse_expression!("*p.x", "(* p.x)");
 }
 

@@ -26,7 +26,6 @@ impl Expression {
         matches!(
             self.kind,
             ExpressionKind::Variable { .. }
-                | ExpressionKind::Index(_, _)
                 | ExpressionKind::StructAccess { .. }
                 | ExpressionKind::Unary(UnaryOp::Deref, _)
         )
@@ -62,7 +61,6 @@ pub enum ExpressionKind {
     Unary(UnaryOp, Box<Expression>),
     Postfix(PostfixOp, Box<Expression>),
     FunctionCall(String, Vec<Expression>),
-    Index(Box<Expression>, Box<Expression>),
     Cast(Box<Expression>, Type),
     StructInstantiation {
         struct_type_name: String,
@@ -92,10 +90,6 @@ impl ExpressionKind {
 
     pub fn postfix(op: PostfixOp, operand: Expression) -> Self {
         Self::Postfix(op, Box::new(operand))
-    }
-
-    pub fn index(base: Expression, index: Expression) -> Self {
-        Self::Index(Box::new(base), Box::new(index))
     }
 
     pub fn cast(expr: Expression, target: Type) -> Self {
@@ -128,7 +122,6 @@ impl fmt::Display for ExpressionKind {
                     .collect::<Vec<String>>()
                     .join(", ")
             ),
-            ExpressionKind::Index(lhs, index) => write!(f, "({lhs}[{index}])"),
             ExpressionKind::Cast(expression, cast_type) => {
                 write!(f, "({expression} as {cast_type})")
             }

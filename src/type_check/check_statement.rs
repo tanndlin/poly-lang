@@ -593,16 +593,6 @@ impl Expression {
                 inner.resolve_types(type_scope);
                 inner.try_etype().cloned()
             }
-            ExpressionKind::Index(base, index) => {
-                base.resolve_types(type_scope);
-                index.resolve_types(type_scope);
-                match base.try_etype() {
-                    Some(Type::Pointer(element)) if !matches!(**element, Type::Named { .. }) => {
-                        Some(Type::clone(element))
-                    }
-                    _ => None,
-                }
-            }
             ExpressionKind::Cast(inner, _) | ExpressionKind::StructAccess { base: inner, .. } => {
                 inner.resolve_types(type_scope);
                 None

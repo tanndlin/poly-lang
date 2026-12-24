@@ -41,8 +41,6 @@ operators! {
     CloseCurly => "}",
     OpenParen => "(",
     CloseParen => ")",
-    OpenBracket => "[",
-    CloseBracket => "]",
     Not => "!",
     AddAssign => "+=",
     SubAssign => "-=",

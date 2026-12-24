@@ -469,14 +469,6 @@ mod test {
     }
 
     #[test]
-    fn infers_address_of_index_type() {
-        assert_eq!(
-            infer_last("let s: *char = malloc(4); &s[1];").unwrap(),
-            Type::Char.pointer_to()
-        );
-    }
-
-    #[test]
     fn infers_address_of_struct_type() {
         let Type::Pointer(inner) =
             infer_last("struct P { a: u8, } let s = P { a: 1 }; &s;").unwrap()

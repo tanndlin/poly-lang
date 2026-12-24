@@ -113,33 +113,26 @@ fn parse_expression_at_depth(
             break;
         };
 
-        if let OperatorType::OpenBracket | OperatorType::Dot | OperatorType::Arrow = op {
+        if let OperatorType::Dot | OperatorType::Arrow = op {
             const ACCESS_BINDING_POWER: u8 = 13;
             if ACCESS_BINDING_POWER < min_bp {
                 break;
             }
 
-            let is_index = matches!(op, OperatorType::OpenBracket);
             let is_arrow = matches!(op, OperatorType::Arrow);
             tokens.next_nested()?;
             let span = lhs.span;
             if is_arrow {
                 lhs = Expression::new(ExpressionKind::unary(UnaryOp::Deref, lhs), span);
             }
-            let kind = if is_index {
-                let index = parse_expression(tokens, 0)?;
-                tokens.expect("]")?;
-                ExpressionKind::index(lhs, index)
-            } else {
-                if !lhs.is_place() {
-                    return Err(ParseErrorKind::NotAddressable(lhs.to_string()).at(span));
-                }
-                let token = tokens.next_or_eof("field name")?;
-                let Token::Atom(LexerAtomType::Identifier(field_name)) = &token.token_type else {
-                    return Err(expected("field name", token));
-                };
-                ExpressionKind::struct_access(lhs, field_name.clone())
+            if !lhs.is_place() {
+                return Err(ParseErrorKind::NotAddressable(lhs.to_string()).at(span));
+            }
+            let token = tokens.next_or_eof("field name")?;
+            let Token::Atom(LexerAtomType::Identifier(field_name)) = &token.token_type else {
+                return Err(expected("field name", token));
             };
+            let kind = ExpressionKind::struct_access(lhs, field_name.clone());
             lhs = Expression::new(kind, span.to(tokens.last_span()));
             continue;
         }

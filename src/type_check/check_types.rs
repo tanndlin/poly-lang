@@ -70,7 +70,6 @@ pub fn check_types_expression_expecting<'s>(
         ExpressionKind::FunctionCall(function_name, given_args) => {
             check_function_call(span, function_name, given_args, expected, type_scope)
         }
-        ExpressionKind::Index(lhs, rhs) => check_index(span, lhs, rhs, type_scope),
         ExpressionKind::Cast(lhs, casted_type) => check_cast(span, lhs, casted_type, type_scope),
         ExpressionKind::StructInstantiation {
             struct_type_name,
@@ -260,39 +259,6 @@ fn name_with_generics(t: &Type) -> Option<(&str, &[Type])> {
         Type::Struct(def) => Some((&def.name, &def.concrete_generics)),
         _ => None,
     }
-}
-
-pub fn check_index(
-    span: Span,
-    lhs: &mut Expression,
-    rhs: &mut Expression,
-    type_scope: &mut TypeScope,
-) -> Result<Type, TypeCheckError> {
-    let lhs_span = lhs.span;
-    let lhs_type = check_types_expression(lhs, type_scope)?;
-    let rhs_type = check_types_expression(rhs, type_scope)?;
-
-    // LHS must be a pointer
-    let element_type = match lhs_type {
-        Type::Pointer(t) => type_scope.expand(t).into_owned(),
-        Type::Unknown => {
-            return Err(TypeCheckErrorKind::NotIndexable(Type::Unknown).at(lhs_span));
-        }
-        other => {
-            return Err(
-                TypeCheckErrorKind::mismatch(Type::Unknown.pointer_to(), other.clone()).at(span),
-            );
-        }
-    };
-
-    // RHS must come down to a number
-    if *rhs_type != Type::Unknown && !rhs_type.is_number_type() {
-        return Err(
-            TypeCheckErrorKind::mismatch(Type::Int(IntType::I64), rhs_type.clone()).at(span),
-        );
-    }
-
-    Ok(element_type)
 }
 
 pub fn check_cast(
@@ -621,7 +587,7 @@ mod test {
 
     #[test]
     fn supports_using_function_params_in_body() -> Result<(), TypeCheckError> {
-        check("def f (arr: *i32, i: i32): i32 { let x = arr[i]; x }")
+        check("def f (a: i32, i: i32): i32 { let x = a + i; x }")
     }
 
     #[test]
@@ -708,24 +674,6 @@ mod test {
     #[test]
     fn type_error_for_mismatched_assignment() {
         expect_mismatch!("let a: u32 = 1; let b: i32 = 2; a = b;");
-    }
-
-    #[test]
-    fn supports_indexing_with_unknown_type() -> Result<(), TypeCheckError> {
-        check("def f (s: *char) { let i = ftell(0); s[i] = 'a'; }")
-    }
-
-    #[test]
-    fn type_error_for_indexing_unknown_type() {
-        expect_err!(
-            "let p = calloc(4, 1); p[1] = 'a';",
-            TypeCheckErrorKind::NotIndexable(Type::Unknown)
-        );
-    }
-
-    #[test]
-    fn type_error_for_number_stored_in_bool_pointer() {
-        expect_mismatch!("def f (flags: *bool) { flags[0] = 300; }");
     }
 
     #[test]
@@ -1173,7 +1121,7 @@ mod test {
     #[test]
     fn supports_self_referential_struct_pointers() -> Result<(), TypeCheckError> {
         check(&format!(
-            "{NODE} let b = N {{ v: 2, next: 0 as *N, children: 0 as **N }};              let a = N {{ v: 1, next: &b, children: 0 as **N }};              let x: i64 = (*a.next).v;              let n: N = *a.next;              let c: *N = a.children[0];              (*a.next).next = &a;"
+            "{NODE} let b = N {{ v: 2, next: 0 as *N, children: 0 as **N }};              let a = N {{ v: 1, next: &b, children: 0 as **N }};              let x: i64 = (*a.next).v;              let n: N = *a.next;              (*a.next).next = &a;"
         ))
     }
 

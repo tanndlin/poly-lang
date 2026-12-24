@@ -52,7 +52,7 @@ impl Walk for Expression {
             ExpressionKind::Atom(_)
             | ExpressionKind::Variable { .. }
             | ExpressionKind::EnumVariant { .. } => {}
-            ExpressionKind::Binary(_, l, r) | ExpressionKind::Index(l, r) => {
+            ExpressionKind::Binary(_, l, r) => {
                 l.visit(f);
                 r.visit(f);
             }
