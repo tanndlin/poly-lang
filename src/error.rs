@@ -1,6 +1,7 @@
 use std::{error::Error, fmt};
 
 use crate::{
+    codegen::{CodegenError, CodegenErrorKind},
     evaluation::{EvaluationError, EvaluationErrorKind},
     lex::{LexError, LexErrorKind},
     parse::{ParseError, ParseErrorKind},
@@ -60,6 +61,7 @@ pub enum CompilerErrorKind {
     Preprocess(PreprocessErrorKind),
     TypeCheck(TypeCheckErrorKind),
     Evaluation(EvaluationErrorKind),
+    CodeGen(CodegenErrorKind),
 }
 
 impl CompilerErrorKind {
@@ -71,6 +73,7 @@ impl CompilerErrorKind {
             CompilerErrorKind::Preprocess(_) => "preprocess",
             CompilerErrorKind::TypeCheck(_) => "type check",
             CompilerErrorKind::Evaluation(_) => "evaluation",
+            CompilerErrorKind::CodeGen(_) => "codegen",
         }
     }
 }
@@ -104,5 +107,11 @@ impl From<TypeCheckError> for CompilerError {
 impl From<EvaluationError> for CompilerError {
     fn from(e: EvaluationError) -> Self {
         e.map(CompilerErrorKind::Evaluation)
+    }
+}
+
+impl From<CodegenError> for CompilerError {
+    fn from(e: CodegenError) -> Self {
+        e.map(CompilerErrorKind::CodeGen)
     }
 }

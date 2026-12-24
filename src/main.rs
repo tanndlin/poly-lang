@@ -1,5 +1,6 @@
 use clap::Parser;
 use std::{
+    fmt::Write,
     fs,
     io::{IsTerminal, stderr},
     path::Path,
@@ -41,7 +42,15 @@ fn run(style: &Style) -> Result<(), String> {
     let path: &Path = file.as_ref();
     let mut sources = SourceMap::default();
     let file_id = sources.add(path.to_path_buf(), file_as_string);
-    let shape = compile(file_id, &mut sources).map_err(|e| style.render(&e, &sources))?;
+    let ir = compile(file_id, &mut sources).map_err(|e| style.render(&e, &sources))?;
 
-    todo!("write the shape to a file")
+    // Ops refer to each other by position, so each line starts with its own
+    let mut text = String::new();
+    for (i, op) in ir.ops.iter().enumerate() {
+        writeln!(text, "%{i} = {op}").expect("writing to a String cannot fail");
+    }
+
+    let ir_path = path.with_extension("sdfir");
+    fs::write(&ir_path, text)
+        .map_err(|e| style.message(format!("could not write {}: {e}", ir_path.display())))
 }

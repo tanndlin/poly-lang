@@ -1,4 +1,5 @@
 *.poly
+*.sdfir
 *.obj
 target/*
 *.exe

@@ -2,7 +2,9 @@
 #[derive(Debug, Clone, PartialEq)]
 pub enum Primitive {
     /// A sphere around the origin with this radius
-    Sphere(f64),
+    Sphere {
+        radius: f64,
+    },
     Cuboid(Cuboid),
 }
 

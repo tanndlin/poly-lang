@@ -107,7 +107,7 @@ mod tests {
         let cuboid = Primitive::Cuboid(Cuboid::new(1.0, 2.5, 3.0));
         assert_eq!(
             compile("export sphere(10);"),
-            Value::Primitive(Primitive::Sphere(10.0))
+            Value::Primitive(Primitive::Sphere { radius: 10.0 })
         );
         assert_eq!(
             compile("export box(1, 2.5, 3);"),

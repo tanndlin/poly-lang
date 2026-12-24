@@ -17,7 +17,12 @@ pub const BUILTINS: &[Builtin] = &[
         name: "sphere",
         args: &[Type::Number],
         return_type: Type::Solid,
-        call: |args| Primitive::Sphere(number(args, 0)).into(),
+        call: |args| {
+            Primitive::Sphere {
+                radius: number(args, 0),
+            }
+            .into()
+        },
     },
     Builtin {
         name: "box",
