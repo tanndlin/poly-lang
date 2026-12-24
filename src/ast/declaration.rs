@@ -8,7 +8,6 @@ pub struct Declaration {
     pub span: Span,
     pub annotation: Option<Type>,
     pub ident_type: Option<Type>,
-    pub binding: Option<usize>,
     pub value: Expression,
 }
 

@@ -11,7 +11,6 @@ pub struct ForLoop {
     pub ident: String,
     pub span: Span,
     pub ident_type: Option<Type>,
-    pub binding: Option<usize>,
     pub range: Range,
     pub block: Block,
 }

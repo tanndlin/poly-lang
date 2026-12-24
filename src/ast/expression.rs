@@ -36,10 +36,6 @@ impl Expression {
     pub fn set_etype(&mut self, t: Type) {
         self.etype = Some(Box::new(t));
     }
-
-    pub fn try_etype(&self) -> Option<&Type> {
-        self.etype.as_deref()
-    }
 }
 
 impl fmt::Display for Expression {
@@ -53,7 +49,6 @@ pub enum ExpressionKind {
     Atom(AtomType),
     Variable {
         name: String,
-        binding: Option<usize>,
     },
     Binary(BinaryOp, Box<Expression>, Box<Expression>),
     Unary(UnaryOp, Box<Expression>),
@@ -101,7 +96,7 @@ impl fmt::Display for ExpressionKind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             ExpressionKind::Atom(i) => write!(f, "{i}"),
-            ExpressionKind::Variable { name, .. } => write!(f, "{name}"),
+            ExpressionKind::Variable { name } => write!(f, "{name}"),
             ExpressionKind::Binary(op, left, right) => write!(f, "({op} {left} {right})"),
             ExpressionKind::Unary(op, child) => write!(f, "({op} {child})"),
             ExpressionKind::Postfix(op, identifier) => write!(f, "({op} {identifier})"),

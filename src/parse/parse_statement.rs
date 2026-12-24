@@ -115,7 +115,6 @@ fn parse_for_loop(tokens: &mut Parser) -> Result<ForLoop, ParseError> {
         ident,
         span: ident_tok.span,
         ident_type: None,
-        binding: None,
         range,
         block,
     })
@@ -224,7 +223,6 @@ fn parse_declaration(tokens: &mut Parser) -> Result<Declaration, ParseError> {
         span: ident_span,
         annotation,
         ident_type: None,
-        binding: None,
         value: parse_expression(tokens, 0)?,
     })
 }

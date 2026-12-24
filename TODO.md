@@ -6,11 +6,10 @@
 - `impl struct` syntax sugar
 - `0 < x < 10` syntax sugar for range checks
 - Globals or top-level `const` visible inside functions
-- recursive generic struct should require generic type on same type field
-- Generic instance names are built from the function name and concrete types only, so two different shadowing generics called with the same types (e.g. two `g<T>` templates both called with `u8`) share one cached `g__u8` instance and clash at codegen
+- Generic instance names are built from the function name and concrete types only, so two different shadowing generics called with the same types (e.g. two `g<T>` templates both called with `number`) share one cached `g__number` instance and clash at codegen
 - Evaluate a `for` range's end bound once instead of every iteration: it's desugared into the loop condition, so `for i in 0..f()` calls `f` on every pass
 - `Named` equals `Struct`/`Enum` by name, so two different structs with the same name compare equal; self-referential fields have to stay `Named`, so this needs a unique id per struct definition
-- Generic struct instances keep the template's name, so lookups by name conflate `List<u8>` and `List<i64>`
+- Generic struct instances keep the template's name, so lookups by name conflate `List<number>` and `List<bool>`
 - Fold `StatementOrExpression` into a `Statement::Expression` variant
 - Split tokens into identifiers, literals, `Keyword` and `Punct` (`;` `:` `,` are atoms and keywords are identifiers, so `Parser::expect` compares strings)
 - Split `types.rs` (`Token`, int types, `Span`) into the stages that own them

@@ -2,9 +2,9 @@ use std::{borrow::Cow, collections::HashSet, rc::Rc};
 
 use crate::{
     ast::{
-        AssignOp, Assignment, Block, Declaration, EnumDefinition, Expression, ExpressionKind,
-        ForLoop, FunctionDefinition, IfStatement, MatchStatement, ReturnStatement, Signature,
-        Statement, StatementOrExpression, StructDefinition, UnaryOp, WhileLoop,
+        AssignOp, Assignment, Block, Declaration, EnumDefinition, ExpressionKind, ForLoop,
+        FunctionDefinition, IfStatement, MatchStatement, ReturnStatement, Signature, Statement,
+        StatementOrExpression, StructDefinition, WhileLoop,
     },
     error::At,
     type_check::{
@@ -71,12 +71,6 @@ impl Block {
             }
         }
         Ok(())
-    }
-
-    pub fn resolve_types(&mut self, type_scope: &TypeScope) {
-        for child in &mut self.children {
-            child.resolve_types(type_scope);
-        }
     }
 
     pub fn always_returns(&self) -> bool {
@@ -160,13 +154,6 @@ impl StatementOrExpression {
             }
         }
     }
-
-    pub fn resolve_types(&mut self, type_scope: &TypeScope) {
-        match self {
-            StatementOrExpression::Statement(statement) => statement.resolve_types(type_scope),
-            StatementOrExpression::Expression(expression) => expression.resolve_types(type_scope),
-        }
-    }
 }
 
 impl Statement {
@@ -189,24 +176,6 @@ impl Statement {
             Self::Break(_) | Self::Continue(_) => Ok(()),
         }
     }
-
-    pub fn resolve_types(&mut self, type_scope: &TypeScope) {
-        match self {
-            Self::Declaration(s) => s.resolve_types(type_scope),
-            Self::ForLoop(s) => s.resolve_types(type_scope),
-            Self::FunctionDefinition(s) if s.signature.generics.is_empty() => {
-                Rc::make_mut(s).body.resolve_types(type_scope);
-            }
-            Self::WhileLoop(s) => s.resolve_types(type_scope),
-            Self::Return(s) => s.resolve_types(type_scope),
-            Self::Assignment(s) => s.resolve_types(type_scope),
-            Self::Break(_)
-            | Self::Continue(_)
-            | Self::FunctionDefinition(_)
-            | Self::StructDefinition(_)
-            | Self::EnumDefinition(_) => {}
-        }
-    }
 }
 
 impl Assignment {
@@ -220,11 +189,6 @@ impl Assignment {
         };
 
         expect_type(&self.expression, &expected, &got)
-    }
-
-    pub fn resolve_types(&mut self, type_scope: &TypeScope) {
-        self.lhs.resolve_types(type_scope);
-        self.expression.resolve_types(type_scope);
     }
 }
 
@@ -245,15 +209,9 @@ impl Declaration {
             None => got,
         };
 
-        self.binding = Some(type_scope.insert(self.ident.clone(), declared));
+        type_scope.insert(self.ident.clone(), declared.clone());
+        self.ident_type = Some(declared);
         Ok(())
-    }
-
-    pub fn resolve_types(&mut self, type_scope: &TypeScope) {
-        if let Some(id) = self.binding {
-            self.ident_type = Some(type_scope.binding(id).clone());
-        }
-        self.value.resolve_types(type_scope);
     }
 }
 
@@ -265,19 +223,11 @@ impl ForLoop {
         }
 
         type_scope.push();
-        self.binding = Some(type_scope.insert(self.ident.clone(), Type::Number));
+        type_scope.insert(self.ident.clone(), Type::Number);
+        self.ident_type = Some(Type::Number);
         let result = self.block.check_types(type_scope).map(|_| ());
         type_scope.pop();
         result
-    }
-
-    pub fn resolve_types(&mut self, type_scope: &TypeScope) {
-        if let Some(id) = self.binding {
-            self.ident_type = Some(type_scope.binding(id).clone());
-        }
-        self.block.resolve_types(type_scope);
-        self.range.start.resolve_types(type_scope);
-        self.range.end.resolve_types(type_scope);
     }
 }
 
@@ -421,14 +371,6 @@ impl IfStatement {
         let else_ret = else_block.check_types(type_scope)?;
         unify_branches(&block_ret, &else_ret, self.condition.span)
     }
-
-    pub fn resolve_types(&mut self, type_scope: &TypeScope) {
-        self.condition.resolve_types(type_scope);
-        self.block.resolve_types(type_scope);
-        if let Some(else_block) = &mut self.else_block {
-            else_block.resolve_types(type_scope);
-        }
-    }
 }
 
 impl MatchStatement {
@@ -489,17 +431,6 @@ impl MatchStatement {
             .at(self.span))
         }
     }
-
-    pub fn resolve_types(&mut self, type_scope: &TypeScope) {
-        self.lhs.resolve_types(type_scope);
-        for case in &mut self.cases {
-            case.rhs.resolve_types(type_scope);
-            case.block.resolve_types(type_scope);
-        }
-        if let Some(default) = &mut self.default {
-            default.resolve_types(type_scope);
-        }
-    }
 }
 
 impl ReturnStatement {
@@ -517,85 +448,11 @@ impl ReturnStatement {
             None => Err(TypeCheckErrorKind::mismatch(expected, got).at(self.span)),
         }
     }
-
-    pub fn resolve_types(&mut self, type_scope: &TypeScope) {
-        if let Some(expr) = &mut self.expr {
-            expr.resolve_types(type_scope);
-        }
-    }
 }
 
 impl WhileLoop {
     pub fn check_types(&mut self, type_scope: &mut TypeScope) -> Result<(), TypeCheckError> {
         check_types_expression(&mut self.condition, type_scope)?;
         self.block.check_types(type_scope).map(|_| ())
-    }
-
-    pub fn resolve_types(&mut self, type_scope: &TypeScope) {
-        self.condition.resolve_types(type_scope);
-        self.block.resolve_types(type_scope);
-    }
-}
-
-impl Expression {
-    pub fn resolve_types(&mut self, type_scope: &TypeScope) {
-        let resolved = match &mut self.kind {
-            ExpressionKind::Variable {
-                binding: Some(id), ..
-            } => Some(type_scope.binding(*id).clone()),
-            ExpressionKind::Binary(op, lhs, rhs) => {
-                lhs.resolve_types(type_scope);
-                rhs.resolve_types(type_scope);
-                if op.returns_boolean() {
-                    None
-                } else {
-                    lhs.try_etype()
-                        .zip(rhs.try_etype())
-                        .and_then(|(l, r)| unify(l, r).or_else(|| unify(r, l)))
-                        .cloned()
-                }
-            }
-            ExpressionKind::Unary(op, inner) => {
-                inner.resolve_types(type_scope);
-                match (*op, inner.try_etype()) {
-                    (UnaryOp::Negate, Some(t)) => Some(t.clone()),
-                    _ => None,
-                }
-            }
-            ExpressionKind::Postfix(_, inner) => {
-                inner.resolve_types(type_scope);
-                inner.try_etype().cloned()
-            }
-            ExpressionKind::StructAccess { base: inner, .. } => {
-                inner.resolve_types(type_scope);
-                None
-            }
-            ExpressionKind::FunctionCall(_, args) => {
-                for arg in args {
-                    arg.resolve_types(type_scope);
-                }
-                None
-            }
-            ExpressionKind::StructInstantiation { fields, .. } => {
-                for (_, field) in fields {
-                    field.resolve_types(type_scope);
-                }
-                None
-            }
-            ExpressionKind::Variable { binding: None, .. }
-            | ExpressionKind::Atom(_)
-            | ExpressionKind::EnumVariant { .. } => None,
-            ExpressionKind::If(s) => {
-                s.resolve_types(type_scope);
-                None
-            }
-            ExpressionKind::Match(s) => {
-                s.resolve_types(type_scope);
-                None
-            }
-        };
-        if let Some(t) = resolved {
-            self.set_etype(t);
-        }
     }
 }

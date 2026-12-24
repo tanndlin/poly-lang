@@ -58,7 +58,7 @@ impl StatementOrExpression {
                     s.fields.references(names);
                 }
                 Child::Expression(e) => match &e.kind {
-                    ExpressionKind::Variable { name, .. }
+                    ExpressionKind::Variable { name }
                     | ExpressionKind::FunctionCall(name, _)
                     | ExpressionKind::EnumVariant {
                         enum_name: name, ..

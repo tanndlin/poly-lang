@@ -16,7 +16,6 @@ pub fn check_types(program: &mut Program) -> Result<(), TypeCheckError> {
             .take_function_instances()
             .map(|def| Statement::FunctionDefinition(def).into()),
     );
-    program.block.resolve_types(&type_scope);
 
     Ok(())
 }
@@ -35,13 +34,10 @@ pub fn check_types_expression_expecting<'s>(
 ) -> Result<&'s Type, TypeCheckError> {
     let span = expression.span;
     let t = match &mut expression.kind {
-        ExpressionKind::Variable { name, binding } => {
-            let id = type_scope
-                .find(name)
-                .ok_or_else(|| TypeCheckErrorKind::IdentifierNotFound(name.clone()).at(span))?;
-            *binding = Some(id);
-            Ok(type_scope.binding(id).clone())
-        }
+        ExpressionKind::Variable { name } => type_scope
+            .lookup(name)
+            .cloned()
+            .ok_or_else(|| TypeCheckErrorKind::IdentifierNotFound(name.clone()).at(span)),
         ExpressionKind::Atom(atom_type) => Ok(Type::from(&*atom_type)),
         ExpressionKind::Binary(op, lhs, rhs) => check_binary(*op, lhs, rhs, type_scope),
         ExpressionKind::Unary(UnaryOp::Not, inner) => {
