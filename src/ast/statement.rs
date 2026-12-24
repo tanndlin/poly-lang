@@ -1,8 +1,8 @@
 use std::rc::Rc;
 
 use crate::ast::{
-    Assignment, BreakStatement, Child, ContinueStatement, Declaration, EnumDefinition, ForLoop,
-    FunctionDefinition, ReturnStatement, StructDefinition, WhileLoop,
+    Assignment, BreakStatement, Child, ContinueStatement, Declaration, EnumDefinition,
+    ExportStatement, ForLoop, FunctionDefinition, ReturnStatement, StructDefinition, WhileLoop,
 };
 use derive_more::{Display, From};
 
@@ -14,6 +14,7 @@ pub enum Statement {
     FunctionDefinition(Rc<FunctionDefinition>),
     StructDefinition(Rc<StructDefinition>),
     EnumDefinition(Rc<EnumDefinition>),
+    Export(ExportStatement),
     Return(ReturnStatement),
     WhileLoop(WhileLoop),
     Break(BreakStatement),
@@ -38,7 +39,8 @@ impl Statement {
             Statement::Assignment(Assignment {
                 lhs, expression, ..
             }) => vec![Child::Expression(lhs), Child::Expression(expression)],
-            Statement::Declaration(Declaration { value, .. }) => vec![Child::Expression(value)],
+            Statement::Declaration(Declaration { value, .. })
+            | Statement::Export(ExportStatement { value }) => vec![Child::Expression(value)],
             Statement::ForLoop(ForLoop { range, block, .. }) => vec![
                 Child::Expression(&range.start),
                 Child::Expression(&range.end),

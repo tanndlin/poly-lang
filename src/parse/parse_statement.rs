@@ -3,9 +3,9 @@ use std::{rc::Rc, str::FromStr};
 use crate::{
     ast::{
         Arg, Block, BreakStatement, Case, ContinueStatement, Declaration, EnumDefinition,
-        Expression, ExpressionKind, ForLoop, FunctionDefinition, IfStatement, Import, ImportName,
-        MatchStatement, OperatorType, Range, ReturnStatement, Signature, Statement,
-        StatementOrExpression, StructDefinition, StructField, WhileLoop,
+        ExportStatement, Expression, ExpressionKind, ForLoop, FunctionDefinition, IfStatement,
+        Import, ImportName, MatchStatement, OperatorType, Range, ReturnStatement, Signature,
+        Statement, StatementOrExpression, StructDefinition, StructField, WhileLoop,
     },
     lex::LexerAtomType,
     parse::{
@@ -82,6 +82,7 @@ fn parse_statement(tokens: &mut Parser) -> Result<Option<Statement>, ParseError>
         "def" => Rc::new(parse_function_definition(tokens)?).into(),
         "struct" => Rc::new(parse_struct_definition(tokens)?).into(),
         "enum" => Rc::new(parse_enum_definition(tokens)?).into(),
+        "export" => parse_export(tokens)?.into(),
         "return" => parse_return(tokens)?.into(),
         "break" => {
             let span = tokens.next().unwrap().span;
@@ -390,6 +391,13 @@ fn parse_function_body(tokens: &mut Parser) -> Result<Block, ParseError> {
     Ok(Block {
         children,
         has_value: false,
+    })
+}
+
+fn parse_export(tokens: &mut Parser) -> Result<ExportStatement, ParseError> {
+    tokens.expect("export")?;
+    Ok(ExportStatement {
+        value: parse_expression(tokens, 0)?,
     })
 }
 

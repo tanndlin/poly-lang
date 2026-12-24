@@ -2,7 +2,7 @@ mod codegen_error;
 mod object;
 
 pub use codegen_error::{CodegenError, CodegenErrorKind};
-pub use object::{Object, Vertex};
+pub use object::Object;
 
 use crate::ast::Program;
 

@@ -145,6 +145,7 @@ impl Statement {
                 s.declare(type_scope)?;
                 check_struct(s, type_scope)
             }
+            Self::Export(s) => check_types_expression(&mut s.value, type_scope).map(|_| ()),
             Self::Return(s) => s.check_types(type_scope),
             Self::WhileLoop(s) => s.check_types(type_scope),
             Self::EnumDefinition(s) => s.check_types(type_scope),

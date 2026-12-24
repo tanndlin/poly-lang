@@ -610,6 +610,21 @@ x()"
 }
 
 #[test]
+fn parse_export() {
+    integration_test!("export box(10, 12, 4);", "export box(10, 12, 4)");
+    integration_test!(
+        "let cube = box(1, 2, 3); export cube;",
+        "let cube = box(1, 2, 3)\nexport cube"
+    );
+}
+
+#[test]
+fn parse_export_errors() {
+    assert!(parse(lex("export;", 0).unwrap()).is_err());
+    assert!(parse(lex("export cube", 0).unwrap()).is_err());
+}
+
+#[test]
 fn parse_import_errors() {
     assert!(parse(lex("use math;", 0).unwrap()).is_err());
     assert!(parse(lex("use math::{square}", 0).unwrap()).is_err());
