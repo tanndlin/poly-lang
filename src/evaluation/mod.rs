@@ -104,6 +104,7 @@ fn evaluate_binary(op: BinaryOp, lhs: Value, rhs: Value) -> Value {
         (Value::Shape(a), Value::Shape(b)) => match op {
             BinaryOp::Union => Shape::Union(Box::new(a), Box::new(b)),
             BinaryOp::Intersection => Shape::Intersection(Box::new(a), Box::new(b)),
+            BinaryOp::Subtract => Shape::Difference(Box::new(a), Box::new(b)),
             _ => unreachable!("{op} on solids was rejected by the type checker"),
         }
         .into(),
@@ -180,6 +181,13 @@ mod tests {
 
     #[test]
     fn combines_solids() {
+        assert_eq!(
+            compile("export sphere(10) - box(1, 2, 3);"),
+            Value::Shape(Shape::Difference(
+                Box::new(Primitive::Sphere(Sphere { radius: 10.0 }).into()),
+                Box::new(Primitive::Cuboid(Cuboid::new(1.0, 2.0, 3.0)).into()),
+            ))
+        );
         assert_eq!(
             compile("export sphere(10) & box(1, 2, 3);"),
             Value::Shape(Shape::Intersection(

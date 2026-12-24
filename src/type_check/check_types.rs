@@ -91,7 +91,13 @@ pub fn check_binary(
     let lhs_type = check_types_expression(lhs, type_scope)?;
     let rhs_type = check_types_expression(rhs, type_scope)?;
 
-    if matches!(op, BinaryOp::Union | BinaryOp::Intersection) {
+    let combines_solids = match op {
+        BinaryOp::Union | BinaryOp::Intersection => true,
+        // Also works on numbers, so the left side decides
+        BinaryOp::Subtract => *lhs_type == Type::Solid,
+        _ => false,
+    };
+    if combines_solids {
         for (operand_type, span) in [(lhs_type, lhs_span), (rhs_type, rhs_span)] {
             if *operand_type != Type::Solid {
                 return Err(
@@ -556,12 +562,14 @@ mod test {
     }
 
     #[test]
-    fn union_and_intersection_need_solids() -> Result<(), TypeCheckError> {
+    fn combining_solids_needs_solids() -> Result<(), TypeCheckError> {
         expect_mismatch!("1 | 2;");
         expect_mismatch!("sphere(1) & 2;");
         expect_mismatch!("true | false;");
+        expect_mismatch!("sphere(1) - 2;");
+        expect_mismatch!("2 - sphere(1);");
         expect_mismatch!("sphere(1) || sphere(2);");
-        check("let a: solid = sphere(1) | sphere(2) & box(1, 2, 3); export a;")
+        check("let a: solid = sphere(1) | sphere(2) & box(1, 2, 3) - sphere(1); export a;")
     }
 
     #[test]

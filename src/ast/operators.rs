@@ -17,7 +17,7 @@ pub enum BinaryOp {
     NotEqual,
     Or,
     And,
-    /// Joins two solids into one
+    /// Joins two solids into one. Cutting one out of another is `Subtract`
     Union,
     /// Keeps only the part that two solids share
     Intersection,
@@ -66,18 +66,16 @@ impl BinaryOp {
 
     pub fn binding_power(self) -> (u8, u8) {
         match self {
-            // Looser than a pipe, so that `a | b => move(1, 0, 0)` only moves `b`
             BinaryOp::Union => (1, 2),
             BinaryOp::Intersection => (3, 4),
-            // 5 is `PIPE_BINDING_POWER`
-            BinaryOp::And | BinaryOp::Or => (6, 7),
-            BinaryOp::Equal | BinaryOp::NotEqual => (8, 9),
+            BinaryOp::And | BinaryOp::Or => (5, 6),
+            BinaryOp::Equal | BinaryOp::NotEqual => (7, 8),
             BinaryOp::LessThan
             | BinaryOp::LessOrEqual
             | BinaryOp::GreaterThan
-            | BinaryOp::GreaterOrEqual => (10, 11),
-            BinaryOp::Add | BinaryOp::Subtract => (12, 13),
-            BinaryOp::Multiply | BinaryOp::Divide | BinaryOp::Modulo => (14, 15),
+            | BinaryOp::GreaterOrEqual => (9, 10),
+            BinaryOp::Add | BinaryOp::Subtract => (11, 12),
+            BinaryOp::Multiply | BinaryOp::Divide | BinaryOp::Modulo => (13, 14),
         }
     }
 

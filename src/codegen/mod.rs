@@ -80,6 +80,13 @@ impl Shape {
                 let b = b.compile(builder, point);
                 builder.push(Op::Max(a, b))
             }
+            Shape::Difference(a, b) => {
+                let a = a.compile(builder, point);
+                let b = b.compile(builder, point);
+                // Negating a distance turns the shape inside out
+                let outside_b = builder.push(Op::Neg(b));
+                builder.push(Op::Max(a, outside_b))
+            }
         }
     }
 }

@@ -11,6 +11,8 @@ pub enum Shape {
     Union(Box<Shape>, Box<Shape>),
     /// Only what is inside both shapes
     Intersection(Box<Shape>, Box<Shape>),
+    /// What is inside the first shape but not the second
+    Difference(Box<Shape>, Box<Shape>),
 }
 
 impl Shape {
@@ -20,6 +22,8 @@ impl Shape {
             Shape::Translation { shape, offset } => shape.get_bounds().translate(*offset),
             Shape::Union(a, b) => a.get_bounds().union(&b.get_bounds()),
             Shape::Intersection(a, b) => a.get_bounds().intersection(&b.get_bounds()),
+            // Cutting never makes a shape bigger
+            Shape::Difference(a, _) => a.get_bounds(),
         }
     }
 }

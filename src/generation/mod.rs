@@ -238,6 +238,18 @@ mod tests {
     }
 
     #[test]
+    fn difference_cuts_second_from_first() {
+        let cuboid = Primitive::Cuboid(Cuboid::new(4.0, 4.0, 4.0)).into();
+        let sphere = Primitive::Sphere(Sphere { radius: 2.0 }).into();
+        let Ok(prog) = codegen::generate(&Shape::Difference(Box::new(cuboid), Box::new(sphere)));
+
+        assert_eq!(prog.bounds.to_string(), "(0, 0, 0) to (4, 4, 4)");
+        assert!(eval_distance(&prog, [3.0, 3.0, 3.0]) < 0.0); // only in the cuboid
+        assert!(eval_distance(&prog, [0.5, 0.5, 0.5]) > 0.0); // in both
+        assert!(eval_distance(&prog, [-1.0, -0.5, -0.5]) > 0.0); // only in the sphere
+    }
+
+    #[test]
     fn translation_moves_shape() {
         let cuboid = Primitive::Cuboid(Cuboid::new(2.0, 4.0, 6.0)).into();
         let moved = Shape::Translation {

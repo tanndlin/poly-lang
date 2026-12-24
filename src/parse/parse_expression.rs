@@ -12,8 +12,18 @@ use crate::{
     types::{Span, Token},
 };
 
-/// Looser than every other operator except `|` and `&`, see `BinaryOp::binding_power`
-const PIPE_BINDING_POWER: u8 = 5;
+/// Tighter than every binary operator, so that `a - b => move(1, 0, 0)` only moves `b`
+const PIPE_BINDING_POWER: u8 = 15;
+
+/// Where an expression is, which decides what can be in it. Brackets lift the restrictions
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Context {
+    Anywhere,
+    /// Before a block, so `a {` can't start a struct
+    Condition,
+    /// Before a match case's `=>`, so that can't be a pipe. No structs either
+    Pattern,
+}
 
 /// Parses an expression, then treats it as the lhs of an assignment if an assign op follows.
 pub fn parse_expression_or_assignment(
@@ -57,33 +67,32 @@ fn parse_assignment_with_lhs(
 }
 
 pub fn parse_expression(tokens: &mut Parser, min_bp: u8) -> Result<Expression, ParseError> {
-    parse_expression_with(tokens, min_bp, true)
+    parse_expression_with(tokens, min_bp, Context::Anywhere)
 }
 
 pub fn parse_condition(tokens: &mut Parser) -> Result<Expression, ParseError> {
-    parse_expression_with(tokens, 0, false)
+    parse_expression_with(tokens, 0, Context::Condition)
 }
 
-/// The value a match case compares against. Binds tighter than a pipe, so that it stops at the
-/// case's `=>`.
+/// The value a match case compares against. Stops at the case's `=>`.
 pub fn parse_pattern(tokens: &mut Parser) -> Result<Expression, ParseError> {
-    parse_expression_with(tokens, PIPE_BINDING_POWER + 1, false)
+    parse_expression_with(tokens, 0, Context::Pattern)
 }
 
 fn parse_expression_with(
     tokens: &mut Parser,
     min_bp: u8,
-    allow_struct: bool,
+    context: Context,
 ) -> Result<Expression, ParseError> {
     tokens.nested("expression", |tokens| {
-        parse_expression_at_depth(tokens, min_bp, allow_struct)
+        parse_expression_at_depth(tokens, min_bp, context)
     })
 }
 
 fn parse_expression_at_depth(
     tokens: &mut Parser,
     min_bp: u8,
-    allow_struct: bool,
+    context: Context,
 ) -> Result<Expression, ParseError> {
     if let Some(expression) = parse_block_expression(tokens)? {
         return Ok(expression);
@@ -92,9 +101,12 @@ fn parse_expression_at_depth(
     let token = tokens.next_or_eof("expression")?;
 
     let mut lhs = match token.token_type {
-        Token::Atom(LexerAtomType::Identifier(s)) => {
-            parse_identifier_or_function_call_or_struct(tokens, s, token.span, allow_struct)?
-        }
+        Token::Atom(LexerAtomType::Identifier(s)) => parse_identifier_or_function_call_or_struct(
+            tokens,
+            s,
+            token.span,
+            context == Context::Anywhere,
+        )?,
         Token::Atom(it) => {
             let atom =
                 AtomType::try_from(it).map_err(|it| expected_at("expression", it, token.span))?;
@@ -108,7 +120,7 @@ fn parse_expression_at_depth(
         Token::Op(op) => {
             let op =
                 UnaryOp::try_from(op).map_err(|op| expected_at("expression", op, token.span))?;
-            let rhs = parse_expression_with(tokens, UnaryOp::BINDING_POWER, allow_struct)?;
+            let rhs = parse_expression_with(tokens, UnaryOp::BINDING_POWER, context)?;
             Expression::new(ExpressionKind::unary(op, rhs), token.span)
         }
     };
@@ -140,7 +152,7 @@ fn parse_expression_at_depth(
         }
 
         if let OperatorType::FatArrow = op {
-            if PIPE_BINDING_POWER < min_bp {
+            if context == Context::Pattern || PIPE_BINDING_POWER < min_bp {
                 break;
             }
             tokens.next_nested()?;
@@ -168,7 +180,7 @@ fn parse_expression_at_depth(
                 break;
             }
             tokens.next_nested()?;
-            let rhs = parse_expression_with(tokens, r_bp, allow_struct)?;
+            let rhs = parse_expression_with(tokens, r_bp, context)?;
             let span = lhs.span.to(tokens.last_span());
             lhs = Expression::new(ExpressionKind::binary(op, lhs, rhs), span);
             continue;
