@@ -37,12 +37,7 @@ impl<'a> Lexer<'a> {
         Ok(if cur.is_ascii_digit() {
             Token::Atom(LexerAtomType::Number(self.number()?))
         } else if cur.is_alphabetic() || cur == '_' {
-            let identifier = self.identifier();
-            if identifier == OperatorType::Cast.symbol() {
-                Token::Op(OperatorType::Cast)
-            } else {
-                Token::Atom(LexerAtomType::Identifier(identifier.to_string()))
-            }
+            Token::Atom(LexerAtomType::Identifier(self.identifier().to_string()))
         } else if let Some(op) = self.operator() {
             Token::Op(op)
         } else {

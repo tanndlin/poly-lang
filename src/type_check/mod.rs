@@ -47,16 +47,6 @@ impl Type {
     pub fn is_number_type(&self) -> bool {
         matches!(self, Self::Int(_))
     }
-
-    pub fn castable(&self, casted_type: &Self) -> bool {
-        match (self, casted_type) {
-            _ if self == casted_type => true,
-            (Type::Unknown, _)
-            | (_, Type::Unknown)
-            | (Type::Int(_) | Type::Boolean | Type::Enum(_), Type::Int(_)) => true,
-            _ => false,
-        }
-    }
 }
 
 impl FromStr for Type {

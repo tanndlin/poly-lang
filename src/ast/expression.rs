@@ -59,7 +59,6 @@ pub enum ExpressionKind {
     Unary(UnaryOp, Box<Expression>),
     Postfix(PostfixOp, Box<Expression>),
     FunctionCall(String, Vec<Expression>),
-    Cast(Box<Expression>, Type),
     StructInstantiation {
         struct_type_name: String,
         concrete_generics: Vec<Type>,
@@ -90,10 +89,6 @@ impl ExpressionKind {
         Self::Postfix(op, Box::new(operand))
     }
 
-    pub fn cast(expr: Expression, target: Type) -> Self {
-        Self::Cast(Box::new(expr), target)
-    }
-
     pub fn struct_access(base: Expression, field_name: String) -> Self {
         Self::StructAccess {
             base: Box::new(base),
@@ -120,9 +115,6 @@ impl fmt::Display for ExpressionKind {
                     .collect::<Vec<String>>()
                     .join(", ")
             ),
-            ExpressionKind::Cast(expression, cast_type) => {
-                write!(f, "({expression} as {cast_type})")
-            }
             ExpressionKind::StructInstantiation {
                 struct_type_name,
                 concrete_generics,

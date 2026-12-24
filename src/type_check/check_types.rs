@@ -58,7 +58,6 @@ pub fn check_types_expression_expecting<'s>(
         ExpressionKind::FunctionCall(function_name, given_args) => {
             check_function_call(span, function_name, given_args, expected, type_scope)
         }
-        ExpressionKind::Cast(lhs, casted_type) => check_cast(span, lhs, casted_type, type_scope),
         ExpressionKind::StructInstantiation {
             struct_type_name,
             concrete_generics,
@@ -248,28 +247,6 @@ fn name_with_generics(t: &Type) -> Option<(&str, &[Type])> {
     }
 }
 
-pub fn check_cast(
-    span: Span,
-    lhs: &mut Expression,
-    casted_type: &mut Type,
-    type_scope: &mut TypeScope,
-) -> Result<Type, TypeCheckError> {
-    let lhs_type = check_types_expression(lhs, type_scope)?;
-    type_scope.resolve_in_place(casted_type)?;
-    if let Some(err) = TypeCheckErrorKind::signed_into_unsigned(casted_type, lhs_type) {
-        return Err(err.at(span));
-    }
-    if lhs_type.castable(casted_type) {
-        Ok(casted_type.clone())
-    } else {
-        Err(TypeCheckErrorKind::Uncastable {
-            lhs_type: Box::new(lhs_type.clone()),
-            casted_type: Box::new(casted_type.clone()),
-        }
-        .at(span))
-    }
-}
-
 pub fn check_struct_instantiation(
     span: Span,
     struct_type_name: &str,
@@ -444,17 +421,6 @@ mod test {
     }
 
     #[test]
-    fn type_error_for_casting_negative_literal_to_unsigned() {
-        expect_signed_into_unsigned!("let a = -2 as u32;");
-        expect_signed_into_unsigned!("let a = -2 as u8;");
-    }
-
-    #[test]
-    fn supports_casting_negative_literal_to_signed() -> Result<(), TypeCheckError> {
-        check("let a = -2 as i32; let b = -2 as i64;")
-    }
-
-    #[test]
     fn supports_negative_literal_as_signed_arg() -> Result<(), TypeCheckError> {
         check("def f(a: i32, b: i64): i32 {a} let c = -3; f(-1, c); let d: i32 = -1;")
     }
@@ -580,7 +546,7 @@ mod test {
             Some(Type::Int(IntType::I64))
         );
         assert_eq!(
-            for_loop_variable_type("for i in 0..10 as i32 { }"),
+            for_loop_variable_type("let h: i32 = 10; for i in 0..h { }"),
             Some(Type::Int(IntType::I32))
         );
     }
@@ -588,7 +554,7 @@ mod test {
     #[test]
     fn range_variable_keeps_explicit_start_type() {
         assert_eq!(
-            for_loop_variable_type("for i in 0 as u8..10 as i64 { }"),
+            for_loop_variable_type("let l: u8 = 0; let h: i64 = 10; for i in l..h { }"),
             Some(Type::Int(IntType::U8))
         );
     }
@@ -613,19 +579,6 @@ mod test {
     #[test]
     fn type_error_inside_loop_body() {
         expect_mismatch!("let a: u32 = 1; while true { let b: i32 = a; }");
-    }
-
-    #[test]
-    fn cast_allows_assignment_of_different_type() -> Result<(), TypeCheckError> {
-        check("let a: u32 = 1; let b: i32 = 2; a = b as u32;")
-    }
-
-    #[test]
-    fn type_error_for_uncastable_types() {
-        expect_err!(
-            "let a: i64 = 1; let b: bool = a as bool;",
-            TypeCheckErrorKind::Uncastable { .. }
-        );
     }
 
     #[test]

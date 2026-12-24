@@ -7,7 +7,7 @@ use crate::{
     lex::LexerAtomType,
     parse::{
         ParseError, ParseErrorKind, Parser, expected, expected_at,
-        parse_statement::{parse_block_expression, parse_concrete_generics, parse_type},
+        parse_statement::{parse_block_expression, parse_concrete_generics},
     },
     types::{Span, Token},
 };
@@ -127,19 +127,6 @@ fn parse_expression_at_depth(
             };
             let kind = ExpressionKind::struct_access(lhs, field_name.clone());
             lhs = Expression::new(kind, span.to(tokens.last_span()));
-            continue;
-        }
-
-        if let OperatorType::Cast = op {
-            const CAST_BINDING_POWER: u8 = 10;
-            if CAST_BINDING_POWER < min_bp {
-                break;
-            }
-
-            tokens.next_nested()?;
-            let cast_type = parse_type(tokens)?;
-            let span = lhs.span.to(tokens.last_span());
-            lhs = Expression::new(ExpressionKind::cast(lhs, cast_type), span);
             continue;
         }
 

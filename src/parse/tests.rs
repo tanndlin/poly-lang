@@ -30,15 +30,6 @@ fn parse_basic_math() {
 }
 
 #[test]
-fn parse_cast() {
-    test_parse_expression!("a as i32", "(a as i32)");
-    test_parse_expression!("a + b as i32 * c", "(+ a (* (b as i32) c))");
-    test_parse_expression!("a as i64 as bool", "((a as i64) as bool)");
-    test_parse_expression!("-a as u32", "((- a) as u32)");
-    test_parse_expression!("a * b as u32", "(* a (b as u32))");
-}
-
-#[test]
 fn parse_negative_numbers() {
     test_parse_expression!("-9", "(- 9)");
 }
@@ -708,12 +699,6 @@ fn parse_type_arguments_in_function_signature() {
 }
 
 #[test]
-fn parse_type_arguments_in_cast() {
-    test_parse_expression!("p as Node<i64>", "(p as Node<i64>)");
-    test_parse_expression!("p as Node<i64> == q", "(== (p as Node<i64>) q)");
-}
-
-#[test]
 fn parse_generic_field_with_type_arguments() {
     let program = parse(lex("struct N<T> { value: T, next: N<T> }", 0).unwrap()).unwrap();
     let StatementOrExpression::Statement(statement) = &program.block.children[0] else {
@@ -855,7 +840,6 @@ fn depth_resets_between_statements() {
 #[test]
 fn parse_enum_variant() {
     test_parse_expression!("Color::Red", "Color::Red");
-    test_parse_expression!("Color::Red as u32", "(Color::Red as u32)");
     integration_test!("let c = Color::Red;", "let c = Color::Red");
 }
 

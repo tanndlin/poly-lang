@@ -71,7 +71,6 @@ impl StatementOrExpression {
                         names.push(struct_type_name.clone());
                         concrete_generics.references(names);
                     }
-                    ExpressionKind::Cast(_, t) => t.references(names),
                     _ => {}
                 },
                 _ => {}

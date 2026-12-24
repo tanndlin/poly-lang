@@ -587,7 +587,7 @@ impl Expression {
                 inner.resolve_types(type_scope);
                 inner.try_etype().cloned()
             }
-            ExpressionKind::Cast(inner, _) | ExpressionKind::StructAccess { base: inner, .. } => {
+            ExpressionKind::StructAccess { base: inner, .. } => {
                 inner.resolve_types(type_scope);
                 None
             }

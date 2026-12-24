@@ -58,7 +58,6 @@ impl Walk for Expression {
             }
             ExpressionKind::Unary(_, c)
             | ExpressionKind::Postfix(_, c)
-            | ExpressionKind::Cast(c, _)
             | ExpressionKind::StructAccess { base: c, .. } => c.visit(f),
             ExpressionKind::FunctionCall(_, args) => args.visit(f),
             ExpressionKind::StructInstantiation { fields, .. } => {

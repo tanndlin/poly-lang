@@ -15,10 +15,6 @@ pub enum TypeCheckErrorKind {
     },
     NotCallableIdentifer(String),
     IdentifierNotFound(String),
-    Uncastable {
-        lhs_type: Box<Type>,
-        casted_type: Box<Type>,
-    },
     IncorrectNumberOfArgs {
         expected: usize,
         given: usize,
@@ -92,12 +88,6 @@ impl fmt::Display for TypeCheckErrorKind {
             }
             Self::IdentifierNotFound(ident) => {
                 write!(f, "Identifer: ({ident}) not found")
-            }
-            Self::Uncastable {
-                lhs_type,
-                casted_type,
-            } => {
-                write!(f, "Cannot cast type: ({lhs_type}) as ({casted_type})")
             }
             Self::IncorrectNumberOfArgs { expected, given } => {
                 write!(

@@ -265,7 +265,6 @@ mod test {
             "def f(): P { return 0; } f;",
             "struct Q { p: P, } 1;",
             "let x = 1; let y: x = 1; y;",
-            "0 as P;",
         ] {
             let result = infer_last(code);
             assert!(
@@ -489,7 +488,7 @@ mod test {
         assert_eq!(infer_last("true && false;").unwrap(), Type::Boolean);
     }
 
-    // Might want to enable this again once I implement `true as u32`
+    // Might want to enable this again
     // #[test]
     // fn type_error_for_boolean_plus_number() {
     //     let result = infer_last("let a: i32 = 1; true + a;");

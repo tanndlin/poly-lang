@@ -51,7 +51,6 @@ operators! {
     Decrement => "--",
     Dot => ".",
     PathSep => "::",
-    Cast => "as",
     FatArrow => "=>",
     Range => "..",
     RangeInclusive => "..=",
