@@ -55,18 +55,6 @@ impl Type {
         matches!(self, Self::Int(_))
     }
 
-    pub fn size(&self) -> usize {
-        match self {
-            Self::Int(int) => int.size(),
-            Self::Struct(s) => s.size(),
-            Self::Unit => 0,
-            Self::Boolean | Self::Char | Self::Enum(_) => 1,
-            Self::Function(_) | Self::Pointer(_) | Self::Null | Self::Unknown => 8,
-            Self::Named { name, .. } => unreachable!("unresolved type ({name})"),
-            Self::Generic(name) => unreachable!("uninstantiated generic ({name})"),
-        }
-    }
-
     pub fn castable(&self, casted_type: &Self) -> bool {
         match (self, casted_type) {
             _ if self == casted_type => true,
