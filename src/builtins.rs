@@ -59,7 +59,7 @@ fn solid(args: &[Value], index: usize) -> Primitive {
     }
 }
 
-fn number(args: &[Value], index: usize) -> f64 {
+fn number(args: &[Value], index: usize) -> f32 {
     match args[index] {
         Value::Number(n) => n,
         Value::Primitive(_) => unreachable!("argument {index} was type checked as a number"),

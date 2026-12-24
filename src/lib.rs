@@ -8,6 +8,7 @@ mod codegen;
 pub mod diagnostic;
 pub mod error;
 mod evaluation;
+pub mod generation;
 mod lex;
 mod parse;
 mod preprocess;
@@ -16,7 +17,7 @@ mod type_check;
 mod types;
 
 use crate::{
-    codegen::{Op, SDFProgram, generate},
+    codegen::{SDFProgram, generate},
     error::CompilerError,
     evaluation::Value,
     lex::lex,

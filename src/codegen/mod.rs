@@ -1,9 +1,11 @@
 use std::{collections::HashMap, fmt};
 
+mod aabb;
 mod codegen_error;
 mod op;
 mod sdf_program;
 
+pub use aabb::Aabb;
 pub use codegen_error::{CodegenError, CodegenErrorKind};
 pub use op::Op;
 pub use sdf_program::SDFProgram;
@@ -11,11 +13,11 @@ pub use sdf_program::SDFProgram;
 use crate::evaluation::Primitive;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
-struct Val(u32);
+pub struct Val(pub u32);
 
 impl fmt::Display for Val {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "%{}", self.0)
+        write!(f, "v{}", self.0)
     }
 }
 
@@ -47,9 +49,11 @@ pub fn generate(shape: &Primitive) -> Result<SDFProgram, CodegenError> {
     let mut builder = Builder::default();
     let point = [Op::X, Op::Y, Op::Z].map(|op| builder.push(op));
     let result = shape.compile(&mut builder, point);
+    let bounds = shape.get_bounds();
     Ok(SDFProgram {
         ops: builder.ops,
         result,
+        bounds,
     })
 }
 

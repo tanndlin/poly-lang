@@ -51,7 +51,7 @@ impl<'a> Lexer<'a> {
         })
     }
 
-    fn number(&mut self) -> Result<f64, LexError> {
+    fn number(&mut self) -> Result<f32, LexError> {
         let rest = self.chars.rest();
         self.chars.eat_while(|c| c.is_ascii_digit());
         // Only a dot followed by a digit is a decimal point, so that `0..10` is still a range
@@ -62,9 +62,9 @@ impl<'a> Lexer<'a> {
         }
 
         let literal = &rest[..rest.len() - self.chars.rest().len()];
-        // Parsing a f64 saturates to infinity instead of failing
+        // Parsing an f32 saturates to infinity instead of failing
         literal
-            .parse::<f64>()
+            .parse::<f32>()
             .ok()
             .filter(|n| n.is_finite())
             .ok_or_else(|| {
@@ -129,8 +129,8 @@ mod test {
         Token::Atom(LexerAtomType::Identifier(s.to_string()))
     }
 
-    fn num(n: impl Into<f64>) -> Token {
-        Token::Atom(LexerAtomType::Number(n.into()))
+    fn num(n: f32) -> Token {
+        Token::Atom(LexerAtomType::Number(n))
     }
 
     fn op(op: OperatorType) -> Token {
@@ -141,7 +141,7 @@ mod test {
 
     #[test]
     fn lex_number() {
-        assert_eq!(lex("123"), [num(123)]);
+        assert_eq!(lex("123"), [num(123.0)]);
     }
 
     #[test]
@@ -151,7 +151,7 @@ mod test {
 
     #[test]
     fn lex_range_is_not_decimal() {
-        assert_eq!(lex("0..10"), [num(0), op(OperatorType::Range), num(10)]);
+        assert_eq!(lex("0..10"), [num(0.0), op(OperatorType::Range), num(10.0)]);
         assert_eq!(
             lex("0.5..=1.5"),
             [num(0.5), op(OperatorType::RangeInclusive), num(1.5)]
@@ -187,7 +187,7 @@ mod test {
                 ident("let"),
                 ident("a"),
                 op(OperatorType::Assign),
-                num(1),
+                num(1.0),
                 SEMI
             ]
         );
@@ -248,11 +248,11 @@ mod test {
             [
                 ident("a"),
                 op(OperatorType::AddAssign),
-                num(1),
+                num(1.0),
                 SEMI,
                 ident("b"),
                 op(OperatorType::SubAssign),
-                num(2),
+                num(2.0),
                 SEMI,
             ]
         );
@@ -294,7 +294,7 @@ mod test {
                 ident("a"),
                 op(OperatorType::SubAssign),
                 op(OperatorType::Subtract),
-                num(1),
+                num(1.0),
             ]
         );
     }
@@ -344,14 +344,14 @@ mod test {
 
     #[test]
     fn lex_subtract_negative_needs_space() {
-        assert_eq!(lex("5--3"), [num(5), op(OperatorType::Decrement), num(3)]);
+        assert_eq!(lex("5--3"), [num(5.0), op(OperatorType::Decrement), num(3.0)]);
         assert_eq!(
             lex("5 - -3"),
             [
-                num(5),
+                num(5.0),
                 op(OperatorType::Subtract),
                 op(OperatorType::Subtract),
-                num(3),
+                num(3.0),
             ]
         );
     }
@@ -363,7 +363,7 @@ mod test {
 
     #[test]
     fn lex_number_in_whitespace() {
-        assert_eq!(lex("   \n\t  42  "), [num(42)]);
+        assert_eq!(lex("   \n\t  42  "), [num(42.0)]);
     }
 
     #[test]

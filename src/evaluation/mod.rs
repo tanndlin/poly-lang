@@ -16,7 +16,7 @@ use crate::{
 /// What an expression works out to
 #[derive(Debug, Clone, PartialEq, derive_more::From)]
 pub enum Value {
-    Number(f64),
+    Number(f32),
     Primitive(Primitive),
 }
 

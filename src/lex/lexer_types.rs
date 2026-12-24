@@ -4,7 +4,7 @@ use crate::types::{Span, Token};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum LexerAtomType {
-    Number(f64),
+    Number(f32),
     Identifier(String),
     Semicolon,
     Colon,

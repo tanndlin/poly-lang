@@ -7,7 +7,7 @@ use std::{
     thread,
 };
 
-use poly_lang::{Emit, compile, diagnostic::Style, source_map::SourceMap};
+use poly_lang::{Emit, compile, diagnostic::Style, generation::generate, source_map::SourceMap};
 
 #[derive(Parser)]
 struct CliArgs {
@@ -47,10 +47,17 @@ fn run(style: &Style) -> Result<(), String> {
     // Ops refer to each other by position, so each line starts with its own
     let mut text = String::new();
     for (i, op) in ir.ops.iter().enumerate() {
-        writeln!(text, "%{i} = {op}").expect("writing to a String cannot fail");
+        writeln!(text, "v{i} = {op}").expect("writing to a String cannot fail");
     }
+    writeln!(text, "ret {}\n\nbounds: {}", ir.result, ir.bounds)
+        .expect("writing to a String cannot fail");
 
     let ir_path = path.with_extension("sdfir");
     fs::write(&ir_path, text)
-        .map_err(|e| style.message(format!("could not write {}: {e}", ir_path.display())))
+        .map_err(|e| style.message(format!("could not write {}: {e}", ir_path.display())))?;
+
+    let object = generate(&ir);
+    let obj_path = path.with_extension("obj");
+    fs::write(&obj_path, object.to_string())
+        .map_err(|e| style.message(format!("could not write {}: {e}", obj_path.display())))
 }
