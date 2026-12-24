@@ -12,6 +12,9 @@ use crate::{
     types::{Span, Token},
 };
 
+/// Looser than every other operator
+const PIPE_BINDING_POWER: u8 = 0;
+
 /// Parses an expression, then treats it as the lhs of an assignment if an assign op follows.
 pub fn parse_expression_or_assignment(
     tokens: &mut Parser,
@@ -59,6 +62,12 @@ pub fn parse_expression(tokens: &mut Parser, min_bp: u8) -> Result<Expression, P
 
 pub fn parse_condition(tokens: &mut Parser) -> Result<Expression, ParseError> {
     parse_expression_with(tokens, 0, false)
+}
+
+/// The value a match case compares against. Binds tighter than a pipe, so that it stops at the
+/// case's `=>`.
+pub fn parse_pattern(tokens: &mut Parser) -> Result<Expression, ParseError> {
+    parse_expression_with(tokens, PIPE_BINDING_POWER + 1, false)
 }
 
 fn parse_expression_with(
@@ -130,6 +139,15 @@ fn parse_expression_at_depth(
             continue;
         }
 
+        if let OperatorType::FatArrow = op {
+            if PIPE_BINDING_POWER < min_bp {
+                break;
+            }
+            tokens.next_nested()?;
+            lhs = parse_piped_call(tokens, lhs)?;
+            continue;
+        }
+
         if let Some(op) = PostfixOp::from_token(op) {
             if PostfixOp::BINDING_POWER < min_bp {
                 break;
@@ -185,14 +203,36 @@ fn parse_identifier_or_function_call_or_struct(
     })
 }
 
+/// Parses the call after a pipe, so that `a => f(b)` becomes `f(a, b)`
+fn parse_piped_call(tokens: &mut Parser, piped: Expression) -> Result<Expression, ParseError> {
+    let token = tokens.next_or_eof("function name")?;
+    let Token::Atom(LexerAtomType::Identifier(name)) = token.token_type else {
+        return Err(expected("function name", token));
+    };
+
+    let span = piped.span;
+    let mut args = vec![piped];
+    parse_args(tokens, &mut args)?;
+    Ok(Expression::new(
+        ExpressionKind::FunctionCall(name, args),
+        span.to(tokens.last_span()),
+    ))
+}
+
 fn parse_function_call(
     tokens: &mut Parser,
     s: String,
     span: Span,
 ) -> Result<Expression, ParseError> {
+    let mut args = vec![];
+    parse_args(tokens, &mut args)?;
+    Ok(Expression::new(ExpressionKind::FunctionCall(s, args), span))
+}
+
+/// Parses a call's parenthesised arguments onto the end of `args`
+fn parse_args(tokens: &mut Parser, args: &mut Vec<Expression>) -> Result<(), ParseError> {
     tokens.expect("(")?;
 
-    let mut args = vec![];
     loop {
         let next = tokens.peek_or_eof(")")?;
 
@@ -211,7 +251,7 @@ fn parse_function_call(
         }
     }
 
-    Ok(Expression::new(ExpressionKind::FunctionCall(s, args), span))
+    Ok(())
 }
 
 fn parse_enum_variant(

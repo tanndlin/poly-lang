@@ -10,7 +10,9 @@ use crate::{
     lex::LexerAtomType,
     parse::{
         ParseError, Parser, expected,
-        parse_expression::{parse_condition, parse_expression, parse_expression_or_assignment},
+        parse_expression::{
+            parse_condition, parse_expression, parse_expression_or_assignment, parse_pattern,
+        },
     },
     type_check::Type,
     types::{Span, Token},
@@ -572,7 +574,7 @@ fn parse_match_statement(tokens: &mut Parser) -> Result<MatchStatement, ParseErr
 }
 
 fn parse_match_case(tokens: &mut Parser) -> Result<Case, ParseError> {
-    let value = parse_condition(tokens)?;
+    let value = parse_pattern(tokens)?;
     tokens.expect("=>")?;
     let block = parse_match_case_body(tokens)?;
     Ok(Case { rhs: value, block })

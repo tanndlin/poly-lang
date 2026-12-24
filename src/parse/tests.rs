@@ -29,6 +29,59 @@ fn parse_basic_math() {
 }
 
 #[test]
+fn parse_pipe() {
+    for (piped, plain) in [
+        ("a => f()", "f(a)"),
+        ("a => f(1, 2)", "f(a, 1, 2)"),
+        ("a => f(1) => g(2)", "g(f(a, 1), 2)"),
+        ("a + 1 => f()", "f(a + 1)"),
+        ("a || b => f()", "f(a || b)"),
+        ("a => f() + 1", "f(a) + 1"),
+        ("f(a => g(), 1)", "f(g(a), 1)"),
+        ("1 + (a => f())", "1 + f(a)"),
+    ] {
+        let parse = |input: &str| {
+            parse(lex(&format!("{input};"), 0).unwrap())
+                .unwrap()
+                .to_string()
+        };
+        assert_eq!(parse(piped), parse(plain), "{piped}");
+    }
+}
+
+#[test]
+fn parse_pipe_in_match_case() {
+    for (piped, plain) in [
+        (
+            "match a { 1 => f(b); _ => g(b); }",
+            "match a { 1 => { f(b); } _ => { g(b); } }",
+        ),
+        (
+            "match a { 1 => b => f(); _ => b => g(); }",
+            "match a { 1 => f(b); _ => g(b); }",
+        ),
+        (
+            "match a => f() { (1 => g()) => b; _ => c; }",
+            "match f(a) { g(1) => b; _ => c; }",
+        ),
+    ] {
+        let parse = |input: &str| {
+            parse(lex(&format!("{input};"), 0).unwrap())
+                .unwrap()
+                .to_string()
+        };
+        assert_eq!(parse(piped), parse(plain), "{piped}");
+    }
+}
+
+#[test]
+fn parse_pipe_errors() {
+    for input in ["a => 1;", "a => f;", "a => (f());", "a =>"] {
+        assert!(parse(lex(input, 0).unwrap()).is_err(), "{input}");
+    }
+}
+
+#[test]
 fn parse_negative_numbers() {
     test_parse_expression!("-9", "(- 9)");
 }
