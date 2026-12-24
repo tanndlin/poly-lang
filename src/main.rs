@@ -41,11 +41,7 @@ fn run(style: &Style) -> Result<(), String> {
     let path: &Path = file.as_ref();
     let mut sources = SourceMap::default();
     let file_id = sources.add(path.to_path_buf(), file_as_string);
-    let object = compile(file_id, &mut sources).map_err(|e| style.render(&e, &sources))?;
+    let shape = compile(file_id, &mut sources).map_err(|e| style.render(&e, &sources))?;
 
-    let obj_path = path.with_extension("obj");
-    fs::write(&obj_path, object.to_string())
-        .map_err(|e| style.message(format!("could not write {}: {e}", obj_path.display())))?;
-
-    Ok(())
+    todo!("write the shape to a file")
 }

@@ -1,5 +1,5 @@
 use crate::{
-    codegen::{Object, Value, Vertex},
+    evaluation::{Cuboid, Primitive, Value},
     type_check::{FunctionType, Type},
 };
 
@@ -14,27 +14,22 @@ pub struct Builtin {
 
 pub const BUILTINS: &[Builtin] = &[
     Builtin {
+        name: "sphere",
+        args: &[Type::Number],
+        return_type: Type::Solid,
+        call: |args| Primitive::Sphere(number(args, 0)).into(),
+    },
+    Builtin {
         name: "box",
         args: &[Type::Number, Type::Number, Type::Number],
         return_type: Type::Solid,
         call: |args| {
-            Value::Solid(Object::cuboid(
+            Primitive::Cuboid(Cuboid::new(
                 number(args, 0),
                 number(args, 1),
                 number(args, 2),
             ))
-        },
-    },
-    Builtin {
-        name: "move",
-        args: &[Type::Solid, Type::Number, Type::Number, Type::Number],
-        return_type: Type::Solid,
-        call: |args| {
-            let mut object = solid(args, 0);
-            let delta = Vertex::new(number(args, 1), number(args, 2), number(args, 3));
-            object.translate(delta);
-
-            Value::Solid(object)
+            .into()
         },
     },
 ];
@@ -52,9 +47,9 @@ impl Builtin {
     }
 }
 
-fn solid(args: &[Value], index: usize) -> Object {
+fn solid(args: &[Value], index: usize) -> Primitive {
     match &args[index] {
-        Value::Solid(object) => object.clone(),
+        Value::Primitive(primitive) => primitive.clone(),
         Value::Number(_) => unreachable!("argument {index} was type checked as a solid"),
     }
 }
@@ -62,6 +57,6 @@ fn solid(args: &[Value], index: usize) -> Object {
 fn number(args: &[Value], index: usize) -> f64 {
     match args[index] {
         Value::Number(n) => n,
-        Value::Solid(_) => unreachable!("argument {index} was type checked as a number"),
+        Value::Primitive(_) => unreachable!("argument {index} was type checked as a number"),
     }
 }

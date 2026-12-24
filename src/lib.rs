@@ -4,9 +4,9 @@ use clap::ValueEnum;
 
 mod ast;
 mod builtins;
-mod codegen;
 pub mod diagnostic;
 pub mod error;
+mod evaluation;
 mod lex;
 mod parse;
 mod preprocess;
@@ -15,7 +15,7 @@ mod type_check;
 mod types;
 
 use crate::{
-    codegen::Object, error::CompilerError, lex::lex, parse::parse, preprocess::resolve_imports,
+    error::CompilerError, evaluation::Value, lex::lex, parse::parse, preprocess::resolve_imports,
     source_map::SourceMap, type_check::check_types,
 };
 
@@ -26,11 +26,11 @@ pub enum Emit {
     AST,
 }
 
-pub fn compile(file: u32, sources: &mut SourceMap) -> Result<Object, CompilerError> {
+pub fn compile(file: u32, sources: &mut SourceMap) -> Result<Value, CompilerError> {
     let tokens = lex(&sources.get(file).text, file)?;
     let mut ast = parse(tokens)?;
     resolve_imports(&mut ast, file, sources)?;
     check_types(&mut ast)?;
 
-    Ok(ast.compile()?)
+    let shape = ast.evaluate()?;
 }
