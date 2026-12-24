@@ -127,7 +127,7 @@ mod test {
 
     #[test]
     fn underlines_whole_span() {
-        assert!(render("a = \"a b\";", (0, 4), (0, 9)).ends_with("|     ^^^^^\n"));
+        assert!(render("a = a + b;", (0, 4), (0, 9)).ends_with("|     ^^^^^\n"));
     }
 
     #[test]

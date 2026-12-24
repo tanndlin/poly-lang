@@ -17,7 +17,7 @@ const MATH: &str = "
 def square(n: u32): u32 { n * n }
 def cube(n: u32): u32 { square(n) * n }
 def unrelated(): u32 { 1 }
-printf(\"math top level\");
+math_top_level();
 ";
 
 fn write_files(test: &str, files: &[(&str, &str)]) -> PathBuf {
@@ -117,7 +117,7 @@ def tokenize(path: *char): *LexerToken { 0 }
     let (result, _) = resolve(
         "types",
         &[
-            ("main.poly", "use lexer::{tokenize};\ntokenize(\"a\");"),
+            ("main.poly", "use lexer::{tokenize};\ntokenize(1);"),
             ("lexer.poly", lexer),
         ],
     );
@@ -174,7 +174,7 @@ fn drops_top_level_statements_of_module() {
         "top_level",
         &[("main.poly", "use math::{cube};"), ("math.poly", MATH)],
     );
-    assert!(!result.unwrap().to_string().contains("math top level"));
+    assert!(!result.unwrap().to_string().contains("math_top_level"));
 }
 
 #[test]

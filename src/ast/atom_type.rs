@@ -6,8 +6,6 @@ pub enum AtomType {
     #[display("'{}'", _0.escape_default())]
     Char(char),
     Boolean(bool),
-    #[display("\"{}\"", _0.escape_default())]
-    String(String),
 }
 
 impl TryFrom<LexerAtomType> for AtomType {
@@ -17,7 +15,6 @@ impl TryFrom<LexerAtomType> for AtomType {
     fn try_from(atom: LexerAtomType) -> Result<Self, Self::Error> {
         Ok(match atom {
             LexerAtomType::Number(n) => AtomType::Number(n),
-            LexerAtomType::String(s) => AtomType::String(s),
             LexerAtomType::Char(c) => AtomType::Char(c),
             other @ (LexerAtomType::Identifier(_)
             | LexerAtomType::Semicolon

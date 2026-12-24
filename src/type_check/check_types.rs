@@ -860,7 +860,7 @@ mod test {
 
     #[test]
     fn supports_any_number_of_args_to_extern() -> Result<(), TypeCheckError> {
-        check("printf(\"%d\"); printf(\"%d %d\", 1, 2);")
+        check("f(1); f(1, 2, 3);")
     }
 
     #[test]

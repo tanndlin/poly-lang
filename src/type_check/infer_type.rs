@@ -191,7 +191,7 @@ mod test {
     fn type_error_for_struct_in_binary_op() {
         for code in [
             "struct P { a: i64, } let p = P { a: 1 }; p % p;",
-            "struct P { a: i64, } let p = P { a: 1 }; p + printf(\"x\");",
+            "struct P { a: i64, } let p = P { a: 1 }; p + f(1);",
             "struct P { a: i64, } let p = P { a: 1 }; p == p;",
         ] {
             let result = infer_last(code);
@@ -211,7 +211,7 @@ mod test {
     #[test]
     fn struct_as_extern_arg() {
         for code in [
-            "struct P { a: i64, } let p = P { a: 1 }; printf(\"%d\", p);",
+            "struct P { a: i64, } let p = P { a: 1 }; f(1, p);",
             "struct P { a: i64, } let p = P { a: 1 }; f(1, 2, 3, 4, p);",
         ] {
             let result = infer_last(code);

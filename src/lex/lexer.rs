@@ -48,7 +48,6 @@ impl<'a> Lexer<'a> {
         } else {
             self.chars.next();
             Token::Atom(match cur {
-                '"' => LexerAtomType::String(self.string()?),
                 '\'' => LexerAtomType::Char(self.char()?),
                 ';' => LexerAtomType::Semicolon,
                 ':' => LexerAtomType::Colon,
@@ -73,25 +72,11 @@ impl<'a> Lexer<'a> {
         self.chars.eat_while(|c| c.is_alphanumeric() || c == '_')
     }
 
-    fn string(&mut self) -> Result<String, LexError> {
-        let mut string = String::new();
-        loop {
-            match self.chars.next() {
-                None => return Err(LexErrorKind::MissingClosingQuote.at(self.start)),
-                Some('"') => break,
-                Some('\\') => string.push(self.escaped(LexErrorKind::MissingClosingQuote)?),
-                Some(c) => string.push(c),
-            }
-        }
-
-        Ok(string)
-    }
-
     fn char(&mut self) -> Result<char, LexError> {
         let c = match self.chars.next() {
             None => return Err(LexErrorKind::MissingClosingCharQuote.at(self.start)),
             Some('\'') => return Err(LexErrorKind::EmptyChar.at(self.start)),
-            Some('\\') => self.escaped(LexErrorKind::MissingClosingCharQuote)?,
+            Some('\\') => self.escaped()?,
             Some(c) => c,
         };
 
@@ -101,13 +86,17 @@ impl<'a> Lexer<'a> {
         }
     }
 
-    fn escaped(&mut self, missing: LexErrorKind) -> Result<char, LexError> {
-        match self.chars.next().ok_or_else(|| missing.at(self.start))? {
+    fn escaped(&mut self) -> Result<char, LexError> {
+        match self
+            .chars
+            .next()
+            .ok_or_else(|| LexErrorKind::MissingClosingCharQuote.at(self.start))?
+        {
             'n' => Ok('\n'),
             't' => Ok('\t'),
             'r' => Ok('\r'),
             '0' => Ok('\0'),
-            c @ ('\\' | '\'' | '"') => Ok(c),
+            c @ ('\\' | '\'') => Ok(c),
             c => Err(LexErrorKind::UnknownEscape(c).at(self.start)),
         }
     }
@@ -169,10 +158,6 @@ mod test {
         Token::Atom(LexerAtomType::Number(NumberType::Coercible(n)))
     }
 
-    fn string(s: &str) -> Token {
-        Token::Atom(LexerAtomType::String(s.to_string()))
-    }
-
     fn chr(c: char) -> Token {
         Token::Atom(LexerAtomType::Char(c))
     }
@@ -182,69 +167,6 @@ mod test {
     }
 
     const SEMI: Token = Token::Atom(LexerAtomType::Semicolon);
-
-    #[test]
-    fn lex_string() {
-        assert_eq!(
-            lex("\"This is a string 123\""),
-            [string("This is a string 123")]
-        );
-    }
-
-    #[test]
-    fn lex_string_escaped_quotes() {
-        assert_eq!(lex(r#""say \"hi\"""#), [string("say \"hi\"")]);
-        assert_eq!(lex(r#""\"""#), [string("\"")]);
-        assert_eq!(lex(r#""\"\"""#), [string("\"\"")]);
-        assert_eq!(lex(r#""it's""#), [string("it's")]);
-    }
-
-    #[test]
-    fn lex_string_escaped_backslash_before_quote() {
-        assert_eq!(lex(r#""a\\""#), [string("a\\")]);
-        assert_eq!(lex(r#""\\\"""#), [string("\\\"")]);
-    }
-
-    #[test]
-    fn lex_string_escaped_quote_then_tokens() {
-        assert_eq!(
-            lex(r#"print("a\"b"); x"#),
-            [
-                ident("print"),
-                op(OperatorType::OpenParen),
-                string("a\"b"),
-                op(OperatorType::CloseParen),
-                SEMI,
-                ident("x"),
-            ]
-        );
-    }
-
-    #[test]
-    fn lex_adjacent_strings_with_escaped_quotes() {
-        assert_eq!(lex(r#""\"""\"""#), [string("\""), string("\"")]);
-    }
-
-    #[test]
-    fn lex_string_escaped_quote_columns() {
-        let cols: Vec<u32> = tokenize(r#""a\"b" + x"#)
-            .unwrap()
-            .into_iter()
-            .map(|token| token.span.start.col)
-            .collect();
-        assert_eq!(cols, vec![0, 7, 9]);
-    }
-
-    #[test]
-    fn reject_string_ending_in_escaped_quote() {
-        for input in [r#""\""#, r#""abc\""#, r#""a\"b"#] {
-            let err = tokenize(input).unwrap_err();
-            assert!(
-                matches!(err.kind, LexErrorKind::MissingClosingQuote),
-                "{input}"
-            );
-        }
-    }
 
     #[test]
     fn lex_number() {
@@ -471,18 +393,8 @@ mod test {
     }
 
     #[test]
-    fn lex_line_numbers_after_multiline_string() {
-        let spans: Vec<(u32, u32)> = tokenize("\"a\nb\n\" x;")
-            .unwrap()
-            .into_iter()
-            .map(|token| (token.span.start.line, token.span.start.col))
-            .collect();
-        assert_eq!(spans, vec![(0, 0), (2, 2), (2, 3)]);
-    }
-
-    #[test]
     fn lex_columns() {
-        let spans: Vec<(u32, u32)> = tokenize("let x = 10;\n  foo(\"hi\");")
+        let spans: Vec<(u32, u32)> = tokenize("let x = 10;\n  foo(1234);")
             .unwrap()
             .into_iter()
             .map(|token| (token.span.start.line, token.span.start.col))
@@ -640,7 +552,6 @@ mod test {
 
     #[test]
     fn lex_comment_markers_in_literals() {
-        assert_eq!(lex(r#""http://x" // y"#), [string("http://x")]);
         assert_eq!(lex("'/' // y"), [chr('/')]);
     }
 
