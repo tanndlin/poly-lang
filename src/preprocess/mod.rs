@@ -131,7 +131,7 @@ impl Resolver {
     ) -> Result<Rc<Vec<Item>>, CompilerError> {
         let path = dir
             .join(import.path.iter().collect::<PathBuf>())
-            .with_extension("tan");
+            .with_extension("poly");
         let could_not_read = |e: io::Error| -> CompilerError {
             PreprocessErrorKind::CouldNotRead {
                 path: path.clone(),

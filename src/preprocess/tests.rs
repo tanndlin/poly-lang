@@ -21,7 +21,7 @@ printf(\"math top level\");
 ";
 
 fn write_files(test: &str, files: &[(&str, &str)]) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("tanscript-preprocess-{}-{test}", process::id()));
+    let dir = std::env::temp_dir().join(format!("poly-lang-preprocess-{}-{test}", process::id()));
     let _ = fs::remove_dir_all(&dir);
     for (name, text) in files {
         let path = dir.join(name);
@@ -76,8 +76,8 @@ fn imports_requested_function() {
     let (result, _) = resolve(
         "requested",
         &[
-            ("main.tan", "use math::{square};\nsquare(2);"),
-            ("math.tan", MATH),
+            ("main.poly", "use math::{square};\nsquare(2);"),
+            ("math.poly", MATH),
         ],
     );
     assert_eq!(definitions(&result.unwrap()), ["square"]);
@@ -88,8 +88,8 @@ fn imports_single_name_without_braces() {
     let (result, _) = resolve(
         "single",
         &[
-            ("main.tan", "use math::square;\nsquare(2);"),
-            ("math.tan", MATH),
+            ("main.poly", "use math::square;\nsquare(2);"),
+            ("math.poly", MATH),
         ],
     );
     assert_eq!(definitions(&result.unwrap()), ["square"]);
@@ -100,8 +100,8 @@ fn imports_transitive_dependencies_in_module_order() {
     let (result, _) = resolve(
         "transitive",
         &[
-            ("main.tan", "use math::{cube};\ncube(2);"),
-            ("math.tan", MATH),
+            ("main.poly", "use math::{cube};\ncube(2);"),
+            ("math.poly", MATH),
         ],
     );
     assert_eq!(definitions(&result.unwrap()), ["square", "cube"]);
@@ -118,11 +118,11 @@ def f(): u8 { take(1) }
         "externs",
         &[
             (
-                "main.tan",
+                "main.poly",
                 "use lib::f;
 f();",
             ),
-            ("lib.tan", lib),
+            ("lib.poly", lib),
         ],
     );
     assert_eq!(definitions(&result.unwrap()), ["take", "f"]);
@@ -139,11 +139,11 @@ def f(): u64 { take(Big { a: 1, b: 2, c: 3 }) }
         "extern-types",
         &[
             (
-                "main.tan",
+                "main.poly",
                 "use lib::f;
 f();",
             ),
-            ("lib.tan", lib),
+            ("lib.poly", lib),
         ],
     );
     assert_eq!(definitions(&result.unwrap()), ["Big", "take", "f"]);
@@ -155,19 +155,19 @@ fn merges_matching_extern_declarations_from_modules() {
         "extern-merge",
         &[
             (
-                "main.tan",
+                "main.poly",
                 "use a::f;
 use b::g;
 extern def take(m: i32): u8;
 f();",
             ),
             (
-                "a.tan",
+                "a.poly",
                 "extern def take(n: i32): u8;
 def f(): u8 { take(1) }",
             ),
             (
-                "b.tan",
+                "b.poly",
                 "extern def take(n: i32): u8;
 def g(): u8 { take(2) }",
             ),
@@ -182,13 +182,13 @@ fn error_for_conflicting_extern_declarations() {
         "extern-conflict",
         &[
             (
-                "main.tan",
+                "main.poly",
                 "use a::f;
 extern def take(n: i32): i32;
 f();",
             ),
             (
-                "a.tan",
+                "a.poly",
                 "extern def take(n: i32): u8;
 def f(): u8 { take(1) }",
             ),
@@ -211,8 +211,8 @@ def tokenize(path: *char): *LexerToken { 0 }
     let (result, _) = resolve(
         "types",
         &[
-            ("main.tan", "use lexer::{tokenize};\ntokenize(\"a\");"),
-            ("lexer.tan", lexer),
+            ("main.poly", "use lexer::{tokenize};\ntokenize(\"a\");"),
+            ("lexer.poly", lexer),
         ],
     );
     assert_eq!(
@@ -233,11 +233,11 @@ def parse(): *ASTBlock { 0 }
         "generic_arguments",
         &[
             (
-                "main.tan",
+                "main.poly",
                 "use parse::{parse};
 parse();",
             ),
-            ("parse.tan", parse),
+            ("parse.poly", parse),
         ],
     );
     assert_eq!(
@@ -255,8 +255,8 @@ def red(): Color { Color::Red }
     let (result, _) = resolve(
         "enum_variant",
         &[
-            ("main.tan", "use colors::{red};\nred();"),
-            ("colors.tan", colors),
+            ("main.poly", "use colors::{red};\nred();"),
+            ("colors.poly", colors),
         ],
     );
     assert_eq!(definitions(&result.unwrap()), ["Color", "red"]);
@@ -266,7 +266,7 @@ def red(): Color { Color::Red }
 fn drops_top_level_statements_of_module() {
     let (result, _) = resolve(
         "top_level",
-        &[("main.tan", "use math::{cube};"), ("math.tan", MATH)],
+        &[("main.poly", "use math::{cube};"), ("math.poly", MATH)],
     );
     assert!(!result.unwrap().to_string().contains("math top level"));
 }
@@ -277,10 +277,10 @@ fn imported_items_come_before_own_code() {
         "order",
         &[
             (
-                "main.tan",
+                "main.poly",
                 "use math::{square};\ndef own(): u32 { square(3) }",
             ),
-            ("math.tan", MATH),
+            ("math.poly", MATH),
         ],
     );
     assert_eq!(definitions(&result.unwrap()), ["square", "own"]);
@@ -291,9 +291,9 @@ fn imports_struct_used_by_function() {
     let (result, _) = resolve(
         "structs",
         &[
-            ("main.tan", "use shapes::{origin};"),
+            ("main.poly", "use shapes::{origin};"),
             (
-                "shapes.tan",
+                "shapes.poly",
                 "struct Point { x: u32, y: u32 }\ndef origin(): u32 { let p = Point { x: 0, y: 0 }; p.x }",
             ),
         ],
@@ -306,8 +306,8 @@ fn resolves_nested_module_paths() {
     let (result, _) = resolve(
         "nested",
         &[
-            ("main.tan", "use lib::math::{square};"),
-            ("lib/math.tan", MATH),
+            ("main.poly", "use lib::math::{square};"),
+            ("lib/math.poly", MATH),
         ],
     );
     assert_eq!(definitions(&result.unwrap()), ["square"]);
@@ -318,12 +318,12 @@ fn modules_resolve_their_own_imports() {
     let (result, _) = resolve(
         "chained",
         &[
-            ("main.tan", "use geometry::{volume};"),
+            ("main.poly", "use geometry::{volume};"),
             (
-                "geometry.tan",
+                "geometry.poly",
                 "use math::{cube};\ndef volume(n: u32): u32 { cube(n) }",
             ),
-            ("math.tan", MATH),
+            ("math.poly", MATH),
         ],
     );
     assert_eq!(definitions(&result.unwrap()), ["square", "cube", "volume"]);
@@ -334,10 +334,10 @@ fn shared_dependencies_are_included_once() {
     let (result, _) = resolve(
         "diamond",
         &[
-            ("main.tan", "use a::{fa};\nuse b::{fb};"),
-            ("a.tan", "use math::{square};\ndef fa(): u32 { square(1) }"),
-            ("b.tan", "use math::{square};\ndef fb(): u32 { square(2) }"),
-            ("math.tan", MATH),
+            ("main.poly", "use a::{fa};\nuse b::{fb};"),
+            ("a.poly", "use math::{square};\ndef fa(): u32 { square(1) }"),
+            ("b.poly", "use math::{square};\ndef fb(): u32 { square(2) }"),
+            ("math.poly", MATH),
         ],
     );
     assert_eq!(definitions(&result.unwrap()), ["square", "fa", "fb"]);
@@ -347,7 +347,7 @@ fn shared_dependencies_are_included_once() {
 fn error_for_unknown_item() {
     let (result, _) = resolve(
         "unknown",
-        &[("main.tan", "use math::{nope};"), ("math.tan", MATH)],
+        &[("main.poly", "use math::{nope};"), ("math.poly", MATH)],
     );
     assert!(matches!(
         error_kind(result),
@@ -357,7 +357,7 @@ fn error_for_unknown_item() {
 
 #[test]
 fn error_for_missing_module() {
-    let (result, _) = resolve("missing", &[("main.tan", "use nowhere::{x};")]);
+    let (result, _) = resolve("missing", &[("main.poly", "use nowhere::{x};")]);
     assert!(matches!(
         error_kind(result),
         PreprocessErrorKind::CouldNotRead { .. }
@@ -369,9 +369,9 @@ fn error_for_circular_import() {
     let (result, _) = resolve(
         "circular",
         &[
-            ("main.tan", "use a::{fa};"),
-            ("a.tan", "use b::{fb};\ndef fa(): u32 { 1 }"),
-            ("b.tan", "use a::{fa};\ndef fb(): u32 { 2 }"),
+            ("main.poly", "use a::{fa};"),
+            ("a.poly", "use b::{fb};\ndef fa(): u32 { 1 }"),
+            ("b.poly", "use a::{fa};\ndef fb(): u32 { 2 }"),
         ],
     );
     assert!(matches!(
@@ -386,10 +386,10 @@ fn error_for_redefining_imported_name() {
         "redefine",
         &[
             (
-                "main.tan",
+                "main.poly",
                 "use math::{square};\ndef square(n: u32): u32 { n }",
             ),
-            ("math.tan", MATH),
+            ("math.poly", MATH),
         ],
     );
     assert!(matches!(
@@ -403,9 +403,9 @@ fn error_for_conflicting_imports() {
     let (result, _) = resolve(
         "conflict",
         &[
-            ("main.tan", "use a::{f};\nuse b::{f};"),
-            ("a.tan", "def f(): u32 { 1 }"),
-            ("b.tan", "def f(): u32 { 2 }"),
+            ("main.poly", "use a::{f};\nuse b::{f};"),
+            ("a.poly", "def f(): u32 { 1 }"),
+            ("b.poly", "def f(): u32 { 2 }"),
         ],
     );
     assert!(matches!(
@@ -419,15 +419,15 @@ fn errors_in_modules_point_at_module_file() {
     let (result, sources) = resolve(
         "module_error",
         &[
-            ("main.tan", "use bad::{f};"),
-            ("bad.tan", "\ndef f(: u32 { 1 }"),
+            ("main.poly", "use bad::{f};"),
+            ("bad.poly", "\ndef f(: u32 { 1 }"),
         ],
     );
     let error = result.unwrap_err();
     assert!(matches!(error.kind, CompilerErrorKind::Parse(_)));
     assert_eq!(
         sources.get(error.span.file).path.file_name(),
-        Path::new("bad.tan").file_name()
+        Path::new("bad.poly").file_name()
     );
     assert_eq!(error.span.start.line, 1);
 }

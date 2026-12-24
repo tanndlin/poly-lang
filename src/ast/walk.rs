@@ -19,27 +19,6 @@ impl<'a> From<&'a StatementOrExpression> for Child<'a> {
 
 pub trait Walk {
     fn visit(&self, f: &mut impl FnMut(Child) -> bool);
-
-    fn walk(&self, f: &mut impl FnMut(&Expression)) {
-        self.visit(&mut |c| match c {
-            Child::Statement(s) => !matches!(s, Statement::FunctionDefinition(_)),
-            Child::Expression(e) => {
-                f(e);
-                true
-            }
-            Child::Block(_) => true,
-        });
-    }
-
-    fn any_expr(&self, pred: impl Fn(&Expression) -> bool) -> bool {
-        let mut found = false;
-        self.walk(&mut |e| found |= pred(e));
-        found
-    }
-
-    fn calls_function(&self) -> bool {
-        self.any_expr(|e| matches!(e.kind, ExpressionKind::FunctionCall(..)))
-    }
 }
 
 impl<T: Walk> Walk for Option<T> {

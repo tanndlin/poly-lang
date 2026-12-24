@@ -1,8 +1,6 @@
-*.tan
+*.poly
 target/*
-*.asm
 *.exe
 *.o
 *.pdb
 *.html
-!tests/golden/*.tan

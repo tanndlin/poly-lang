@@ -5,51 +5,38 @@
     "version": "0.2.0",
     "configurations": [
         {
-            "type": "extensionHost",
-            "request": "launch",
-            "name": "Run TanScript extension",
-            "args": [
-                "--extensionDevelopmentPath=${workspaceFolder}/editors/vscode",
-                "${workspaceFolder}/self-compiler"
-            ],
-            "env": {
-                "TANSCRIPT_LSP": "${workspaceFolder}/target/debug/tanscript-lsp.exe"
-            },
-            "preLaunchTask": "cargo build lsp"
-        },
-        {
             "type": "lldb",
             "request": "launch",
-            "name": "Debug executable 'tanscript'",
+            "name": "Debug executable 'poly-lang'",
             "cargo": {
                 "args": [
                     "build",
-                    "--bin=tanscript",
-                    "--package=tanscript"
+                    "--bin=poly-lang",
+                    "--package=poly-lang"
                 ],
                 "filter": {
-                    "name": "tanscript",
+                    "name": "poly-lang",
                     "kind": "bin"
                 }
             },
             "args": [
-                "${workspaceFolder}/script.tan"
+                "${workspaceFolder}/shape.poly"
             ],
             "cwd": "${workspaceFolder}"
         },
         {
             "type": "lldb",
             "request": "launch",
-            "name": "Debug unit tests in executable 'tanscript'",
+            "name": "Debug unit tests in executable 'poly-lang'",
             "cargo": {
                 "args": [
                     "test",
                     "--no-run",
-                    "--bin=tanscript",
-                    "--package=tanscript"
+                    "--bin=poly-lang",
+                    "--package=poly-lang"
                 ],
                 "filter": {
-                    "name": "tanscript",
+                    "name": "poly-lang",
                     "kind": "bin"
                 }
             },

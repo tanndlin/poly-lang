@@ -109,7 +109,7 @@ mod test {
 
     fn sources(source: &str) -> SourceMap {
         let mut sources = SourceMap::default();
-        sources.add(PathBuf::from("main.tan"), source.to_string());
+        sources.add(PathBuf::from("main.poly"), source.to_string());
         sources
     }
 
@@ -118,7 +118,7 @@ mod test {
         assert_eq!(
             render("let a = 1;\nlet b = foo;", (1, 8), (1, 11)),
             "error[type check]: Identifer: (foo) not found\n \
-             --> main.tan:2:9\n  \
+             --> main.poly:2:9\n  \
              |\n\
              2 | let b = foo;\n  \
              |         ^^^\n"

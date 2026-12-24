@@ -6,7 +6,7 @@ use std::{
     thread,
 };
 
-use tanscript::{Emit, compile, diagnostic::Style, source_map::SourceMap};
+use poly_lang::{Emit, compile, diagnostic::Style, source_map::SourceMap};
 
 #[derive(Parser)]
 struct CliArgs {
@@ -49,9 +49,5 @@ fn run(style: &Style) -> Result<(), String> {
         return Ok(());
     }
 
-    let asm_path = path.with_extension("asm");
-    fs::write(&asm_path, code)
-        .map_err(|e| style.message(format!("could not write {}: {e}", asm_path.display())))?;
-
-    Ok(())
+    todo!("write the compiled mesh to an OBJ or STL file")
 }

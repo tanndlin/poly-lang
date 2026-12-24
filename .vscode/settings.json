@@ -1,5 +1,4 @@
 {
-    "tanscript.serverPath": "C:\\Users\\Tanner\\Projects\\Github\\TanScript\\target\\debug\\tanscript-lsp.exe",
     "restoreTerminals.terminals": [
         {
             "splitTerminals": [
@@ -26,25 +25,9 @@
                     ]
                 },
                 {
-                    "name": "ASM",
-                    "commands": [
-                        "just watch script.asm"
-                    ]
-                }
-            ],
-        },
-        {
-            "splitTerminals": [
-                {
                     "name": "Git",
                     "commands": [
                         "git status"
-                    ]
-                },
-                {
-                    "name": "LSP",
-                    "commands": [
-                        "bacon lsp"
                     ]
                 }
             ],

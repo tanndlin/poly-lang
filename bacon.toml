@@ -18,20 +18,15 @@ command = ["cargo", "fmt", "--", "--check"]
 need_stdout = true
 
 [jobs.run]
-command = ["cargo", "run", "--", "script.tan"]
+command = ["cargo", "run", "--", "shape.poly"]
 need_stdout = true
 allow_warnings = true
 background = false
-watch = ["self-compiler", "script.tan"]
+watch = ["shape.poly"]
 ignore = ["*.asm", "*.o", "*.exe", "*.pdb"]
 apply_gitignore = false
 
-[jobs.lsp]
-command = ["cargo", "build", "-p", "tanscript-lsp"]
-need_stdout = false
-
 [keybindings]
-l = "job:lsp"
 c = "job:clippy"
 t = "job:test"
 r = "job:run"
