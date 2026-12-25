@@ -6,6 +6,8 @@ pub use object::Object;
 use tri_table::TRI_TABLE;
 pub use vertex::Vertex;
 
+use std::mem;
+
 use rayon::prelude::*;
 
 use crate::codegen::{Op, SDFProgram, Val};
@@ -125,33 +127,41 @@ pub fn sample(prog: &SDFProgram, cell_size: f32) -> Grid {
 pub fn march(grid: &Grid) -> Object {
     let &Grid { nx, ny, nz, .. } = grid;
 
+    // Goes along x first, then y, then z, to read the distances in the order they're stored.
     // Collected in order, so that the mesh is the same every time
-    let tris: Vec<[GridEdge; 3]> = (0..nx - 1)
+    let layers: Vec<Vec<[GridEdge; 3]>> = (0..nz - 1)
         .into_par_iter()
-        .flat_map_iter(|x| {
+        .map(|z| {
             (0..ny - 1)
-                .flat_map(move |y| (0..nz - 1).flat_map(move |z| march_cell(grid, [x, y, z])))
+                .flat_map(|y| (0..nx - 1).flat_map(move |x| march_cell(grid, [x, y, z])))
+                .collect()
         })
         .collect();
 
     let mut verts = vec![];
+    let mut faces = Vec::with_capacity(layers.iter().map(Vec::len).sum());
     // The index in `verts` of the vertex on each grid edge, so that cells can share them.
-    // Each point owns three edges, going from it along x, y and z
-    let mut vert_at = vec![NONE; 3 * nx * ny * nz];
-    let faces = tris
-        .into_iter()
-        .map(|tri| {
-            tri.map(|edge| {
-                let slot = &mut vert_at[3 * grid.idx(edge.point) + edge.axis];
+    // Each point owns three edges, going from it along x, y and z. A layer of cells only uses
+    // edges owned by the points below and above it, so those are all that's kept
+    let mut below = vec![NONE; 3 * nx * ny];
+    let mut above = below.clone();
+    for (z, tris) in layers.into_iter().enumerate() {
+        for tri in tris {
+            let face = tri.map(|edge| {
+                let [px, py, pz] = edge.point;
+                let vert_at = if pz == z { &mut below } else { &mut above };
+                let slot = &mut vert_at[3 * (px + nx * py) + edge.axis];
                 if *slot == NONE {
                     *slot = verts.len();
                     verts.push(grid.crossing(edge));
                 }
                 *slot
-            })
-            .to_vec()
-        })
-        .collect();
+            });
+            faces.push(face.to_vec());
+        }
+        mem::swap(&mut below, &mut above);
+        above.fill(NONE);
+    }
 
     Object { verts, faces }
 }
