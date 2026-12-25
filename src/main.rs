@@ -11,7 +11,7 @@ use std::{
 use poly_lang::{
     Emit, compile,
     diagnostic::Style,
-    generation::{march, sample},
+    generation::{march, sample, simplify},
     source_map::SourceMap,
 };
 
@@ -83,6 +83,15 @@ fn run(style: &Style) -> Result<(), String> {
     let march_start = Instant::now();
     let object = march(&grid);
     println!("Marched cubes in {:.2?}", march_start.elapsed());
+
+    let simplify_start = Instant::now();
+    let marched_faces = object.faces.len();
+    let object = simplify(&object, cell_size);
+    println!(
+        "Simplified {marched_faces} triangles to {} in {:.2?}",
+        object.faces.len(),
+        simplify_start.elapsed()
+    );
 
     let obj_path = path.with_extension("obj");
     fs::write(&obj_path, object.to_string())

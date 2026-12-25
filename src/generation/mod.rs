@@ -1,8 +1,10 @@
 mod object;
+mod simplify;
 mod tri_table;
 mod vertex;
 
 pub use object::Object;
+pub use simplify::simplify;
 use tri_table::TRI_TABLE;
 pub use vertex::Vertex;
 
