@@ -39,11 +39,12 @@ const EDGES: [(usize, usize); 12] = [
 const NONE: usize = usize::MAX;
 
 /// The points that the shape is sampled at
-struct Grid {
+pub struct Grid {
     min: Vertex,
     cell_size: f32,
     nx: usize,
     ny: usize,
+    nz: usize,
     /// The distance to the shape from each point
     dist: Vec<f32>,
 }
@@ -83,11 +84,11 @@ struct GridEdge {
     axis: usize,
 }
 
-/// Meshes the shape's surface by sampling it on a grid. `cell_size` is the distance between
-/// samples and must be positive. Smaller is more detailed, but slower
+/// Samples the distance to the shape on a grid. `cell_size` is the distance between samples and
+/// must be positive. Smaller is more detailed, but slower
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 #[must_use]
-pub fn generate(prog: &SDFProgram, cell_size: f32) -> Object {
+pub fn sample(prog: &SDFProgram, cell_size: f32) -> Grid {
     // Pad by a cell so that there are always points outside the shape
     let mut bounds = prog.bounds.clone();
     bounds.min -= Vertex::one().scale(cell_size);
@@ -102,6 +103,7 @@ pub fn generate(prog: &SDFProgram, cell_size: f32) -> Object {
         cell_size,
         nx,
         ny,
+        nz,
         dist: Vec::with_capacity(nx * ny * nz),
     };
     // Same order as `Grid::idx`
@@ -118,6 +120,14 @@ pub fn generate(prog: &SDFProgram, cell_size: f32) -> Object {
         }
     }
 
+    grid
+}
+
+/// Meshes the surface of the shape that `grid` was sampled from, using marching cubes
+#[must_use]
+pub fn march(grid: &Grid) -> Object {
+    let &Grid { nx, ny, nz, .. } = grid;
+
     let mut verts = vec![];
     let mut faces = vec![];
     // The index in `verts` of the vertex on each grid edge, so that cells can share them.
@@ -127,7 +137,7 @@ pub fn generate(prog: &SDFProgram, cell_size: f32) -> Object {
     for x in 0..nx - 1 {
         for y in 0..ny - 1 {
             for z in 0..nz - 1 {
-                for tri in march_cell(&grid, [x, y, z]) {
+                for tri in march_cell(grid, [x, y, z]) {
                     let face = tri.map(|edge| {
                         let slot = &mut vert_at[3 * grid.idx(edge.point) + edge.axis];
                         if *slot == NONE {
@@ -215,7 +225,7 @@ mod tests {
 
     fn sphere(radius: f32) -> Object {
         let Ok(prog) = codegen::generate(&Primitive::Sphere(Sphere { radius }).into());
-        generate(&prog, 0.25)
+        march(&sample(&prog, 0.25))
     }
 
     #[test]
@@ -324,7 +334,7 @@ mod tests {
         };
         let Ok(prog) = codegen::generate(&Shape::Intersection(Box::new(sphere), Box::new(moved)));
 
-        let object = generate(&prog, 0.25);
+        let object = march(&sample(&prog, 0.25));
         assert!(object.verts.is_empty() && object.faces.is_empty());
     }
 

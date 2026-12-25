@@ -8,7 +8,12 @@ use std::{
     time::Instant,
 };
 
-use poly_lang::{Emit, compile, diagnostic::Style, generation::generate, source_map::SourceMap};
+use poly_lang::{
+    Emit, compile,
+    diagnostic::Style,
+    generation::{march, sample},
+    source_map::SourceMap,
+};
 
 #[derive(Parser)]
 struct CliArgs {
@@ -71,7 +76,14 @@ fn run(style: &Style) -> Result<(), String> {
     fs::write(&ir_path, text)
         .map_err(|e| style.message(format!("could not write {}: {e}", ir_path.display())))?;
 
-    let object = generate(&ir, cell_size);
+    let sample_start = Instant::now();
+    let grid = sample(&ir, cell_size);
+    println!("Sampled distances in {:.2?}", sample_start.elapsed());
+
+    let march_start = Instant::now();
+    let object = march(&grid);
+    println!("Marched cubes in {:.2?}", march_start.elapsed());
+
     let obj_path = path.with_extension("obj");
     fs::write(&obj_path, object.to_string())
         .map_err(|e| style.message(format!("could not write {}: {e}", obj_path.display())))?;
