@@ -125,29 +125,33 @@ pub fn sample(prog: &SDFProgram, cell_size: f32) -> Grid {
 pub fn march(grid: &Grid) -> Object {
     let &Grid { nx, ny, nz, .. } = grid;
 
+    // Collected in order, so that the mesh is the same every time
+    let tris: Vec<[GridEdge; 3]> = (0..nx - 1)
+        .into_par_iter()
+        .flat_map_iter(|x| {
+            (0..ny - 1)
+                .flat_map(move |y| (0..nz - 1).flat_map(move |z| march_cell(grid, [x, y, z])))
+        })
+        .collect();
+
     let mut verts = vec![];
-    let mut faces = vec![];
     // The index in `verts` of the vertex on each grid edge, so that cells can share them.
     // Each point owns three edges, going from it along x, y and z
     let mut vert_at = vec![NONE; 3 * nx * ny * nz];
-
-    for x in 0..nx - 1 {
-        for y in 0..ny - 1 {
-            for z in 0..nz - 1 {
-                for tri in march_cell(grid, [x, y, z]) {
-                    let face = tri.map(|edge| {
-                        let slot = &mut vert_at[3 * grid.idx(edge.point) + edge.axis];
-                        if *slot == NONE {
-                            *slot = verts.len();
-                            verts.push(grid.crossing(edge));
-                        }
-                        *slot
-                    });
-                    faces.push(face.to_vec());
+    let faces = tris
+        .into_iter()
+        .map(|tri| {
+            tri.map(|edge| {
+                let slot = &mut vert_at[3 * grid.idx(edge.point) + edge.axis];
+                if *slot == NONE {
+                    *slot = verts.len();
+                    verts.push(grid.crossing(edge));
                 }
-            }
-        }
-    }
+                *slot
+            })
+            .to_vec()
+        })
+        .collect();
 
     Object { verts, faces }
 }
