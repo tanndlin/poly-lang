@@ -6,6 +6,8 @@ pub use object::Object;
 use tri_table::TRI_TABLE;
 pub use vertex::Vertex;
 
+use rayon::prelude::*;
+
 use crate::codegen::{Op, SDFProgram, Val};
 
 const CORNERS: [[usize; 3]; 8] = [
@@ -104,21 +106,16 @@ pub fn sample(prog: &SDFProgram, cell_size: f32) -> Grid {
         nx,
         ny,
         nz,
-        dist: Vec::with_capacity(nx * ny * nz),
+        dist: vec![],
     };
-    // Same order as `Grid::idx`
-    for z in 0..nz {
-        for y in 0..ny {
-            for x in 0..nx {
-                let Vertex {
-                    x: px,
-                    y: py,
-                    z: pz,
-                } = grid.position([x, y, z]);
-                grid.dist.push(eval_distance(prog, [px, py, pz]));
-            }
-        }
-    }
+    grid.dist = (0..nx * ny * nz)
+        .into_par_iter()
+        .map(|i| {
+            // The inverse of `Grid::idx`
+            let Vertex { x, y, z } = grid.position([i % nx, i / nx % ny, i / (nx * ny)]);
+            eval_distance(prog, [x, y, z])
+        })
+        .collect();
 
     grid
 }
