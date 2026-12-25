@@ -19,32 +19,73 @@ const CORNERS: [[usize; 3]; 8] = [
     [0, 1, 1],
 ];
 
-// (lower corner, upper corner, axis)
-const EDGES: [(usize, usize, usize); 12] = [
-    (0, 1, 0),
-    (1, 2, 1),
-    (3, 2, 0),
-    (0, 3, 1),
-    (4, 5, 0),
-    (5, 6, 1),
-    (7, 6, 0),
-    (4, 7, 1),
-    (0, 4, 2),
-    (1, 5, 2),
-    (2, 6, 2),
-    (3, 7, 2),
+// (lower corner, axis)
+const EDGES: [(usize, usize); 12] = [
+    (0, 0),
+    (1, 1),
+    (3, 0),
+    (0, 1),
+    (4, 0),
+    (5, 1),
+    (7, 0),
+    (4, 1),
+    (0, 2),
+    (1, 2),
+    (2, 2),
+    (3, 2),
 ];
 
 /// Marks a grid edge that has no vertex yet
 const NONE: usize = usize::MAX;
 
+/// The points that the shape is sampled at
+struct Grid {
+    min: Vertex,
+    cell_size: f32,
+    nx: usize,
+    ny: usize,
+    /// The distance to the shape from each point
+    dist: Vec<f32>,
+}
+
+impl Grid {
+    fn idx(&self, [x, y, z]: [usize; 3]) -> usize {
+        x + self.nx * (y + self.ny * z)
+    }
+
+    #[allow(clippy::cast_precision_loss)]
+    fn position(&self, [x, y, z]: [usize; 3]) -> Vertex {
+        Vertex {
+            x: self.min.x + x as f32 * self.cell_size,
+            y: self.min.y + y as f32 * self.cell_size,
+            z: self.min.z + z as f32 * self.cell_size,
+        }
+    }
+
+    /// Where the surface crosses `edge`
+    fn crossing(&self, edge: GridEdge) -> Vertex {
+        let a = edge.point;
+        let mut b = a;
+        b[edge.axis] += 1;
+        lerp_edge(
+            self.position(a),
+            self.position(b),
+            self.dist[self.idx(a)],
+            self.dist[self.idx(b)],
+        )
+    }
+}
+
+/// The edge of the grid going from `point` to the next point along `axis`
+#[derive(Clone, Copy)]
+struct GridEdge {
+    point: [usize; 3],
+    axis: usize,
+}
+
 /// Meshes the shape's surface by sampling it on a grid. `cell_size` is the distance between
 /// samples and must be positive. Smaller is more detailed, but slower
-#[allow(
-    clippy::cast_possible_truncation,
-    clippy::cast_precision_loss,
-    clippy::cast_sign_loss
-)]
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 #[must_use]
 pub fn generate(prog: &SDFProgram, cell_size: f32) -> Object {
     // Pad by a cell so that there are always points outside the shape
@@ -56,14 +97,14 @@ pub fn generate(prog: &SDFProgram, cell_size: f32) -> Object {
     let ny = ((bounds.max.y - bounds.min.y) / cell_size).ceil() as usize + 1;
     let nz = ((bounds.max.z - bounds.min.z) / cell_size).ceil() as usize + 1;
 
-    let idx = |x: usize, y: usize, z: usize| x + nx * (y + ny * z);
-    let position = |x: usize, y: usize, z: usize| Vertex {
-        x: bounds.min.x + x as f32 * cell_size,
-        y: bounds.min.y + y as f32 * cell_size,
-        z: bounds.min.z + z as f32 * cell_size,
+    let mut grid = Grid {
+        min: bounds.min,
+        cell_size,
+        nx,
+        ny,
+        dist: Vec::with_capacity(nx * ny * nz),
     };
-
-    let mut dist = vec![0.0f32; nx * ny * nz];
+    // Same order as `Grid::idx`
     for z in 0..nz {
         for y in 0..ny {
             for x in 0..nx {
@@ -71,8 +112,8 @@ pub fn generate(prog: &SDFProgram, cell_size: f32) -> Object {
                     x: px,
                     y: py,
                     z: pz,
-                } = position(x, y, z);
-                dist[idx(x, y, z)] = eval_distance(prog, [px, py, pz]);
+                } = grid.position([x, y, z]);
+                grid.dist.push(eval_distance(prog, [px, py, pz]));
             }
         }
     }
@@ -86,33 +127,12 @@ pub fn generate(prog: &SDFProgram, cell_size: f32) -> Object {
     for x in 0..nx - 1 {
         for y in 0..ny - 1 {
             for z in 0..nz - 1 {
-                // Get distance of each corner
-                let d = CORNERS.map(|[cx, cy, cz]| dist[idx(x + cx, y + cy, z + cz)]);
-
-                let mut case = 0;
-                for (i, d) in d.iter().enumerate() {
-                    if *d < 0.0 {
-                        case |= 1 << i;
-                    }
-                }
-
-                let edges = TRI_TABLE[case];
-                for tri in edges.as_chunks::<3>().0 {
-                    // Last two swapped so that the faces point outwards
-                    let face = [tri[0], tri[2], tri[1]].map(|edge| {
-                        let (a, b, axis) = EDGES[edge];
-                        let [ax, ay, az] = CORNERS[a];
-                        let [bx, by, bz] = CORNERS[b];
-
-                        let slot = &mut vert_at[3 * idx(x + ax, y + ay, z + az) + axis];
+                for tri in march_cell(&grid, [x, y, z]) {
+                    let face = tri.map(|edge| {
+                        let slot = &mut vert_at[3 * grid.idx(edge.point) + edge.axis];
                         if *slot == NONE {
                             *slot = verts.len();
-                            verts.push(lerp_edge(
-                                position(x + ax, y + ay, z + az),
-                                position(x + bx, y + by, z + bz),
-                                d[a],
-                                d[b],
-                            ));
+                            verts.push(grid.crossing(edge));
                         }
                         *slot
                     });
@@ -123,6 +143,34 @@ pub fn generate(prog: &SDFProgram, cell_size: f32) -> Object {
     }
 
     Object { verts, faces }
+}
+
+/// The triangles of the surface inside the cell whose lowest corner is `[x, y, z]`. Each corner of
+/// a triangle is given as the grid edge it lies on, so that cells don't depend on each other
+fn march_cell(grid: &Grid, [x, y, z]: [usize; 3]) -> impl Iterator<Item = [GridEdge; 3]> {
+    let corners = CORNERS.map(|[cx, cy, cz]| [x + cx, y + cy, z + cz]);
+
+    let mut case = 0;
+    for (i, corner) in corners.iter().enumerate() {
+        if grid.dist[grid.idx(*corner)] < 0.0 {
+            case |= 1 << i;
+        }
+    }
+
+    // Last two swapped so that the faces point outwards
+    TRI_TABLE[case]
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .map(move |&[a, b, c]| {
+            [a, c, b].map(|edge| {
+                let (corner, axis) = EDGES[edge];
+                GridEdge {
+                    point: corners[corner],
+                    axis,
+                }
+            })
+        })
 }
 
 fn lerp_edge(a: Vertex, b: Vertex, da: f32, db: f32) -> Vertex {
