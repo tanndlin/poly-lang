@@ -565,6 +565,7 @@ mod test {
     #[test]
     fn type_error_for_exporting_non_solid() {
         expect_mismatch!("export 5;");
+        expect_mismatch!("export lid = 5;");
         expect_mismatch!("def f() {} export f();");
     }
 

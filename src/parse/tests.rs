@@ -690,12 +690,15 @@ fn parse_export() {
         "let cube = box(1, 2, 3); export cube;",
         "let cube = box(1, 2, 3)\nexport cube"
     );
+    integration_test!("export lid = box(1, 2, 3);", "export lid = box(1, 2, 3)");
 }
 
 #[test]
 fn parse_export_errors() {
     assert!(parse(lex("export;", 0).unwrap()).is_err());
     assert!(parse(lex("export cube", 0).unwrap()).is_err());
+    assert!(parse(lex("export lid = ;", 0).unwrap()).is_err());
+    assert!(parse(lex("export 5 = cube;", 0).unwrap()).is_err());
 }
 
 #[test]

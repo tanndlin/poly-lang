@@ -12,8 +12,9 @@ use std::rc::Rc;
 
 use crate::{
     ast::{
-        AssignOp, Assignment, AtomType, BinaryOp, Block, Expression, ExpressionKind,
-        FunctionDefinition, Program, ReturnStatement, Statement, StatementOrExpression, UnaryOp,
+        AssignOp, Assignment, AtomType, BinaryOp, Block, ExportStatement, Expression,
+        ExpressionKind, FunctionDefinition, Program, ReturnStatement, Statement,
+        StatementOrExpression, UnaryOp,
     },
     builtins::Builtin,
     error::{At, ResultAt},
@@ -31,6 +32,13 @@ pub enum Value {
     Unit,
 }
 
+/// A shape that the program exported
+#[derive(Debug)]
+pub struct Object {
+    pub name: Option<String>,
+    pub shape: Shape,
+}
+
 /// What to do after running a statement
 enum Flow {
     Next,
@@ -39,15 +47,16 @@ enum Flow {
 }
 
 impl Program {
-    pub fn evaluate(&self) -> Result<Value, EvaluationError> {
+    pub fn evaluate(&self) -> Result<Vec<Object>, EvaluationError> {
         let mut symbols = SymbolTable::default();
         self.block.discover(&mut symbols);
 
         let mut scope = Scope::new(symbols);
         self.block.evaluate(&mut scope)?;
-        scope
-            .exported
-            .ok_or_else(|| EvaluationErrorKind::DidNotExport.at(Span::default()))
+        if scope.exported.is_empty() {
+            return Err(EvaluationErrorKind::DidNotExport.at(Span::default()));
+        }
+        Ok(scope.exported)
     }
 }
 
@@ -79,9 +88,7 @@ impl StatementOrExpression {
 impl Statement {
     fn evaluate(&self, scope: &mut Scope) -> Result<Flow, EvaluationError> {
         match self {
-            Statement::Export(export) => {
-                scope.exported = Some(export.value.evaluate(scope)?);
-            }
+            Statement::Export(export) => export.evaluate(scope)?,
             Statement::Assignment(assignment) => assignment.evaluate(scope)?,
             Statement::Declaration(d) => {
                 let value = d.value.evaluate(scope)?;
@@ -98,6 +105,30 @@ impl Statement {
             Statement::Continue(_) => todo!(),
         }
         Ok(Flow::Next)
+    }
+}
+
+impl ExportStatement {
+    fn evaluate(&self, scope: &mut Scope) -> Result<(), EvaluationError> {
+        let Value::Shape(shape) = self.value.evaluate(scope)? else {
+            unreachable!("type checker only allows exporting solids");
+        };
+
+        // Names end up in file names, which ignore case on some systems
+        let key = |name: &Option<String>| name.as_ref().map(|name| name.to_lowercase());
+        let is_duplicate = scope
+            .exported
+            .iter()
+            .any(|object| key(&object.name) == key(&self.name));
+        if is_duplicate {
+            return Err(EvaluationErrorKind::DuplicateExport(self.name.clone()).at(self.span));
+        }
+
+        scope.exported.push(Object {
+            name: self.name.clone(),
+            shape,
+        });
+        Ok(())
     }
 }
 
@@ -232,21 +263,65 @@ impl Expression {
 mod tests {
     use crate::{
         evaluation::{
-            Cuboid, EvaluationError, EvaluationErrorKind, Primitive, Shape, Sphere, Value,
+            Cuboid, EvaluationError, EvaluationErrorKind, Object, Primitive, Shape, Sphere, Value,
         },
         lex::lex,
         parse::parse,
         type_check::check_types,
     };
 
-    fn evaluate(input: &str) -> Result<Value, EvaluationError> {
+    fn evaluate(input: &str) -> Result<Vec<Object>, EvaluationError> {
         let mut program = parse(lex(input, 0).unwrap()).unwrap();
         check_types(&mut program).unwrap();
         program.evaluate()
     }
 
     fn compile(input: &str) -> Value {
-        evaluate(input).unwrap()
+        let [object] = <[Object; 1]>::try_from(evaluate(input).unwrap()).unwrap();
+        Value::Shape(object.shape)
+    }
+
+    #[test]
+    fn exports_many_objects() {
+        let objects =
+            evaluate("export sphere(1); export a = sphere(2); export b = sphere(3);").unwrap();
+        let objects: Vec<_> = objects
+            .into_iter()
+            .map(|Object { name, shape }| (name, Value::Shape(shape)))
+            .collect();
+        assert_eq!(
+            objects,
+            [
+                (None, sphere(1.0)),
+                (Some("a".to_string()), sphere(2.0)),
+                (Some("b".to_string()), sphere(3.0)),
+            ]
+        );
+    }
+
+    #[test]
+    fn error_for_duplicate_exports() {
+        for (input, expected) in [
+            ("export sphere(1); export sphere(2);", None),
+            ("export a = sphere(1); export a = sphere(2);", Some("a")),
+            ("export a = sphere(1); export A = sphere(2);", Some("A")),
+            ("def f() { export a = sphere(1); } f(); f();", Some("a")),
+        ] {
+            let err = evaluate(input).unwrap_err();
+            assert!(
+                matches!(err.kind, EvaluationErrorKind::DuplicateExport(ref name) if name.as_deref() == expected),
+                "{input}: {err}"
+            );
+        }
+    }
+
+    #[test]
+    fn error_for_no_exports() {
+        let err = evaluate("let a = 1;").unwrap_err();
+        assert!(
+            matches!(err.kind, EvaluationErrorKind::DidNotExport),
+            "{err}"
+        );
     }
 
     #[test]

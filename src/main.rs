@@ -9,7 +9,7 @@ use std::{
 };
 
 use poly_lang::{
-    Emit, compile,
+    CompiledObject, Emit, compile,
     diagnostic::Style,
     generation::{march, sample, simplify},
     source_map::SourceMap,
@@ -62,7 +62,28 @@ fn run(style: &Style) -> Result<(), String> {
     let path: &Path = file.as_ref();
     let mut sources = SourceMap::default();
     let file_id = sources.add(path.to_path_buf(), file_as_string);
-    let ir = compile(file_id, &mut sources).map_err(|e| style.render(&e, &sources))?;
+    let objects = compile(file_id, &mut sources).map_err(|e| style.render(&e, &sources))?;
+
+    for object in &objects {
+        write_object(object, path, cell_size, style)?;
+    }
+
+    println!("Finished in {:.2?}", start.elapsed());
+    Ok(())
+}
+
+/// Meshes the object and writes it next to the source file at `path`. If it has a name, that's
+/// added to the file name, like `shape.lid.obj`
+fn write_object(
+    CompiledObject { name, sdf: ir }: &CompiledObject,
+    path: &Path,
+    cell_size: f32,
+    style: &Style,
+) -> Result<(), String> {
+    let output_path = |extension: &str| match name {
+        Some(name) => path.with_extension(format!("{name}.{extension}")),
+        None => path.with_extension(extension),
+    };
 
     // Ops refer to each other by position, so each line starts with its own
     let mut text = String::new();
@@ -72,12 +93,12 @@ fn run(style: &Style) -> Result<(), String> {
     writeln!(text, "ret {}\n\nbounds: {}", ir.result, ir.bounds)
         .expect("writing to a String cannot fail");
 
-    let ir_path = path.with_extension("sdfir");
+    let ir_path = output_path("sdfir");
     fs::write(&ir_path, text)
         .map_err(|e| style.message(format!("could not write {}: {e}", ir_path.display())))?;
 
     let sample_start = Instant::now();
-    let grid = sample(&ir, cell_size);
+    let grid = sample(ir, cell_size);
     println!("Sampled distances in {:.2?}", sample_start.elapsed());
 
     let march_start = Instant::now();
@@ -93,10 +114,10 @@ fn run(style: &Style) -> Result<(), String> {
         simplify_start.elapsed()
     );
 
-    let obj_path = path.with_extension("obj");
+    let obj_path = output_path("obj");
     fs::write(&obj_path, object.to_string())
         .map_err(|e| style.message(format!("could not write {}: {e}", obj_path.display())))?;
 
-    println!("Wrote {} in {:.2?}", obj_path.display(), start.elapsed());
+    println!("Wrote {}", obj_path.display());
     Ok(())
 }

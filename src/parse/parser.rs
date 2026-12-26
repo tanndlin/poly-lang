@@ -99,6 +99,11 @@ impl Parser {
         self.tokens.front()
     }
 
+    /// The token after the one that `peek` gives
+    pub fn peek_second(&self) -> Option<&LexerToken> {
+        self.tokens.get(1)
+    }
+
     pub fn next_or_eof(&mut self, expected: &str) -> Result<LexerToken, ParseError> {
         self.next().ok_or_else(|| self.eof_error(expected))
     }

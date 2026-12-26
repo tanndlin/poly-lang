@@ -40,7 +40,7 @@ impl Statement {
                 lhs, expression, ..
             }) => vec![Child::Expression(lhs), Child::Expression(expression)],
             Statement::Declaration(Declaration { value, .. })
-            | Statement::Export(ExportStatement { value }) => vec![Child::Expression(value)],
+            | Statement::Export(ExportStatement { value, .. }) => vec![Child::Expression(value)],
             Statement::ForLoop(ForLoop { range, block, .. }) => vec![
                 Child::Expression(&range.start),
                 Child::Expression(&range.end),

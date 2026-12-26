@@ -1,6 +1,6 @@
 use std::{collections::HashMap, mem};
 
-use crate::evaluation::{EvaluationErrorKind, Value, symbol_table::SymbolTable};
+use crate::evaluation::{EvaluationErrorKind, Object, Value, symbol_table::SymbolTable};
 
 /// How many calls can be inside each other, so that endless recursion is an error instead of a
 /// stack overflow
@@ -12,8 +12,8 @@ pub struct Scope {
     scopes: Vec<HashMap<String, Value>>,
     pub symbols: SymbolTable,
     call_depth: usize,
-    /// The last value that was exported
-    pub exported: Option<Value>,
+    /// In the order that they were exported
+    pub exported: Vec<Object>,
 }
 
 impl Scope {
@@ -23,7 +23,7 @@ impl Scope {
             scopes: vec![HashMap::new()],
             symbols,
             call_depth: 0,
-            exported: None,
+            exported: vec![],
         }
     }
 

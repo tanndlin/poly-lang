@@ -397,8 +397,27 @@ fn parse_function_body(tokens: &mut Parser) -> Result<Block, ParseError> {
 }
 
 fn parse_export(tokens: &mut Parser) -> Result<ExportStatement, ParseError> {
-    tokens.expect("export")?;
+    let mut span = tokens.expect("export")?.span;
+
+    // `export name = value` names the object, while `export value` doesn't
+    let has_name = tokens
+        .peek_second()
+        .is_some_and(|tok| tok.token_type == Token::Op(OperatorType::Assign));
+    let name = if has_name {
+        let tok = tokens.next_or_eof("identifier")?;
+        span = tok.span;
+        let Token::Atom(LexerAtomType::Identifier(name)) = tok.token_type else {
+            return Err(expected("identifier", tok));
+        };
+        tokens.expect("=")?;
+        Some(name)
+    } else {
+        None
+    };
+
     Ok(ExportStatement {
+        name,
+        span,
         value: parse_expression(tokens, 0)?,
     })
 }

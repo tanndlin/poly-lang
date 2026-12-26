@@ -19,7 +19,7 @@ mod types;
 use crate::{
     codegen::{SDFProgram, generate},
     error::CompilerError,
-    evaluation::Value,
+    evaluation::Object,
     lex::lex,
     parse::parse,
     preprocess::resolve_imports,
@@ -34,15 +34,23 @@ pub enum Emit {
     AST,
 }
 
-pub fn compile(file: u32, sources: &mut SourceMap) -> Result<SDFProgram, CompilerError> {
+/// An object that the program exported
+pub struct CompiledObject {
+    pub name: Option<String>,
+    pub sdf: SDFProgram,
+}
+
+pub fn compile(file: u32, sources: &mut SourceMap) -> Result<Vec<CompiledObject>, CompilerError> {
     let tokens = lex(&sources.get(file).text, file)?;
     let mut ast = parse(tokens)?;
     resolve_imports(&mut ast, file, sources)?;
     check_types(&mut ast)?;
 
-    let Value::Shape(shape) = ast.evaluate()? else {
-        unreachable!("Type check SHOULD guarantee a shape is exported");
-    };
-
-    Ok(generate(&shape)?)
+    ast.evaluate()?
+        .into_iter()
+        .map(|Object { name, shape }| {
+            let sdf = generate(&shape)?;
+            Ok(CompiledObject { name, sdf })
+        })
+        .collect()
 }
