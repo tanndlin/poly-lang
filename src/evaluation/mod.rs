@@ -266,6 +266,7 @@ mod tests {
             Cuboid, Cylinder, EvaluationError, EvaluationErrorKind, Object, Primitive, Shape,
             Sphere, Value,
         },
+        generation::Vertex,
         lex::lex,
         parse::parse,
         type_check::check_types,
@@ -337,7 +338,7 @@ mod tests {
             Value::Shape(cuboid.clone())
         );
         assert_eq!(
-            compile("export cylinder_x(3, 6);"),
+            compile("export cylinder(3, 6);"),
             Value::Shape(
                 Primitive::Cylinder(Cylinder {
                     radius: 3.0,
@@ -345,6 +346,21 @@ mod tests {
                 })
                 .into()
             )
+        );
+    }
+
+    #[test]
+    fn rotates_solids() {
+        assert_eq!(
+            compile("export box(1, 2, 3) => rotate(90, 0, -45);"),
+            Value::Shape(Shape::Rotation {
+                shape: Box::new(Primitive::Cuboid(Cuboid::new(1.0, 2.0, 3.0)).into()),
+                degrees: Vertex {
+                    x: 90.0,
+                    y: 0.0,
+                    z: -45.0,
+                },
+            })
         );
     }
 

@@ -6,7 +6,7 @@ mod vertex;
 pub use object::Object;
 pub use simplify::simplify;
 use tri_table::TRI_TABLE;
-pub use vertex::Vertex;
+pub use vertex::{Vertex, sin_cos_degrees};
 
 use std::mem;
 
@@ -336,6 +336,86 @@ mod tests {
         assert_eq!(prog.bounds.to_string(), "(9, -7, -2) to (11, -3, 4)");
         assert!((eval_distance(&prog, [10.0, -5.0, 1.0]) + 1.0).abs() < 1e-5); // new center
         assert!(eval_distance(&prog, [0.0, 0.0, 0.0]) > 0.0); // old center
+    }
+
+    fn rotate(shape: impl Into<Shape>, x: f32, y: f32, z: f32) -> Shape {
+        Shape::Rotation {
+            shape: Box::new(shape.into()),
+            degrees: Vertex { x, y, z },
+        }
+    }
+
+    #[test]
+    fn quarter_turns_are_exact() {
+        let cuboid = Primitive::Cuboid(Cuboid::new(2.0, 4.0, 6.0));
+        for ([x, y, z], expected) in [
+            ([90.0, 0.0, 0.0], "(-1, -3, -2) to (1, 3, 2)"),
+            ([0.0, -90.0, 0.0], "(-3, -2, -1) to (3, 2, 1)"),
+            ([0.0, 0.0, 450.0], "(-2, -1, -3) to (2, 1, 3)"),
+        ] {
+            let Ok(prog) = codegen::generate(&rotate(cuboid.clone(), x, y, z));
+            assert_eq!(prog.bounds.to_string(), expected);
+        }
+    }
+
+    #[test]
+    fn rotation_is_counterclockwise_around_each_axis() {
+        let sphere_at = |x, y, z| Shape::Translation {
+            shape: Box::new(Primitive::Sphere(Sphere { radius: 1.0 }).into()),
+            offset: Vertex { x, y, z },
+        };
+        let diagonal = 50.0f32.sqrt();
+        for (shape, center) in [
+            (
+                rotate(sphere_at(0.0, 10.0, 0.0), 45.0, 0.0, 0.0),
+                [0.0, diagonal, diagonal],
+            ),
+            (
+                rotate(sphere_at(0.0, 0.0, 10.0), 0.0, 45.0, 0.0),
+                [diagonal, 0.0, diagonal],
+            ),
+            (
+                rotate(sphere_at(10.0, 0.0, 0.0), 0.0, 0.0, 45.0),
+                [diagonal, diagonal, 0.0],
+            ),
+            // y to z, then z to x, then x to y
+            (
+                rotate(sphere_at(0.0, 10.0, 0.0), 90.0, 90.0, 90.0),
+                [0.0, 10.0, 0.0],
+            ),
+        ] {
+            let Ok(prog) = codegen::generate(&shape);
+            let distance = eval_distance(&prog, center);
+            assert!((distance + 1.0).abs() < 1e-5, "{center:?}: {distance}");
+        }
+    }
+
+    #[test]
+    fn rotated_mesh_stays_inside_bounds() {
+        let cuboid = Primitive::Cuboid(Cuboid::new(2.0, 4.0, 6.0));
+        let degrees = Vertex {
+            x: 20.0,
+            y: 35.0,
+            z: -50.0,
+        };
+        let Ok(prog) = codegen::generate(&rotate(cuboid, degrees.x, degrees.y, degrees.z));
+
+        // The corners of the box are on the surface, and touch the bounds
+        let corner = Vertex {
+            x: 1.0,
+            y: -2.0,
+            z: 3.0,
+        }
+        .rotate(degrees);
+        let distance = eval_distance(&prog, [corner.x, corner.y, corner.z]);
+        assert!(distance.abs() < 1e-5, "{distance}");
+
+        let object = march(&sample(&prog, 0.25));
+        assert_ne!(object.verts, []);
+        for vert in object.verts {
+            assert_eq!(vert.min(prog.bounds.min), prog.bounds.min);
+            assert_eq!(vert.max(prog.bounds.max), prog.bounds.max);
+        }
     }
 
     #[test]

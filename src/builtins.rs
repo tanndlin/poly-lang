@@ -33,8 +33,7 @@ pub const BUILTINS: &[Builtin] = &[
         },
     },
     Builtin {
-        // TODO: Replace with a single `cylinder` function once shapes can be rotated
-        name: "cylinder_x",
+        name: "cylinder",
         args: &[Type::Number, Type::Number],
         return_type: Type::Solid,
         call: |args| {
@@ -53,6 +52,21 @@ pub const BUILTINS: &[Builtin] = &[
             Value::Shape(Shape::Translation {
                 shape: Box::new(solid(args, 0)),
                 offset: Vertex {
+                    x: number(args, 1),
+                    y: number(args, 2),
+                    z: number(args, 3),
+                },
+            })
+        },
+    },
+    Builtin {
+        name: "rotate",
+        args: &[Type::Solid, Type::Number, Type::Number, Type::Number],
+        return_type: Type::Solid,
+        call: |args| {
+            Value::Shape(Shape::Rotation {
+                shape: Box::new(solid(args, 0)),
+                degrees: Vertex {
                     x: number(args, 1),
                     y: number(args, 2),
                     z: number(args, 3),

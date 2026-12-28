@@ -16,6 +16,18 @@ impl fmt::Display for Vertex {
     }
 }
 
+/// The sine and cosine of an angle in degrees. Exact for quarter turns, so that they don't leave
+/// shapes slightly tilted
+#[must_use]
+pub fn sin_cos_degrees(degrees: f32) -> (f32, f32) {
+    let (sin, cos) = degrees.to_radians().sin_cos();
+    if degrees % 90.0 == 0.0 {
+        (sin.round(), cos.round())
+    } else {
+        (sin, cos)
+    }
+}
+
 impl Vertex {
     #[must_use]
     pub fn zero() -> Self {
@@ -58,6 +70,23 @@ impl Vertex {
             y: self.y * factor,
             z: self.z * factor,
         }
+    }
+
+    /// Rotates around the origin by an angle for each axis: first around x, then y, then z.
+    /// Counterclockwise when looking from the positive end of the axis towards the origin
+    #[must_use]
+    pub fn rotate(self, degrees: Self) -> Self {
+        let mut point = [self.x, self.y, self.z];
+        for (axis, angle) in [degrees.x, degrees.y, degrees.z].into_iter().enumerate() {
+            let (sin, cos) = sin_cos_degrees(angle);
+            let (a, b) = ((axis + 1) % 3, (axis + 2) % 3);
+            (point[a], point[b]) = (
+                point[a] * cos - point[b] * sin,
+                point[b] * cos + point[a] * sin,
+            );
+        }
+        let [x, y, z] = point;
+        Self { x, y, z }
     }
 
     #[must_use]

@@ -10,7 +10,10 @@ pub use codegen_error::{CodegenError, CodegenErrorKind};
 pub use op::Op;
 pub use sdf_program::SDFProgram;
 
-use crate::evaluation::{Cylinder, Primitive, Shape, Sphere};
+use crate::{
+    evaluation::{Cylinder, Primitive, Shape, Sphere},
+    generation::sin_cos_degrees,
+};
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Val(pub u32);
@@ -36,6 +39,11 @@ impl Builder {
         self.ops.push(op);
         self.seen.insert(op, v);
         v
+    }
+
+    fn mul_const(&mut self, a: Val, c: f32) -> Val {
+        let c = self.push(Op::Const(c.to_bits()));
+        self.push(Op::Mul(a, c))
     }
 
     fn sub_const(&mut self, a: Val, c: f32) -> Val {
@@ -68,6 +76,24 @@ impl Shape {
                 let [x, y, z] = point;
                 let point = [(x, offset.x), (y, offset.y), (z, offset.z)]
                     .map(|(p, offset)| builder.sub_const(p, offset));
+                shape.compile(builder, point)
+            }
+            Shape::Rotation { shape, degrees } => {
+                // Like above, turn the point the other way. That also means undoing the last
+                // axis first
+                let mut point = point;
+                let angles = [degrees.x, degrees.y, degrees.z];
+                for (axis, angle) in angles.into_iter().enumerate().rev() {
+                    if angle == 0.0 {
+                        continue;
+                    }
+                    let (sin, cos) = sin_cos_degrees(angle);
+                    let (a, b) = ((axis + 1) % 3, (axis + 2) % 3);
+                    let [a_cos, b_cos] = [point[a], point[b]].map(|p| builder.mul_const(p, cos));
+                    let [a_sin, b_sin] = [point[a], point[b]].map(|p| builder.mul_const(p, sin));
+                    point[a] = builder.push(Op::Add(a_cos, b_sin));
+                    point[b] = builder.push(Op::Sub(b_cos, a_sin));
+                }
                 shape.compile(builder, point)
             }
             Shape::Union(a, b) => {
@@ -130,7 +156,6 @@ impl Primitive {
                 builder.push(Op::Add(outside, inside))
             }
             Primitive::Cuboid(cuboid) => {
-                // TODO: This is for an AABB. Will not work with rotation
                 let b = cuboid.half_extents();
 
                 // q = |p| - b, how far outside the box the point is along each axis

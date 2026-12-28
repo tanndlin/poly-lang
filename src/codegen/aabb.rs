@@ -22,6 +22,21 @@ impl Aabb {
         }
     }
 
+    /// The smallest box that contains this box after rotating it. See [`Vertex::rotate`]
+    pub fn rotate(&self, degrees: Vertex) -> Self {
+        let Self { min, max } = *self;
+        let mut corners = [min.x, max.x].into_iter().flat_map(|x| {
+            [min.y, max.y]
+                .into_iter()
+                .flat_map(move |y| [min.z, max.z].map(|z| Vertex { x, y, z }.rotate(degrees)))
+        });
+        let first = corners.next().expect("a box has 8 corners");
+        let (min, max) = corners.fold((first, first), |(min, max), corner| {
+            (min.min(corner), max.max(corner))
+        });
+        Self { min, max }
+    }
+
     /// The smallest box that contains both boxes
     pub fn union(&self, other: &Self) -> Self {
         Self {
