@@ -4,6 +4,8 @@ mod aabb;
 mod codegen_error;
 mod op;
 mod sdf_program;
+#[cfg(feature = "preview")]
+mod wgsl;
 
 pub use aabb::Aabb;
 pub use codegen_error::{CodegenError, CodegenErrorKind};

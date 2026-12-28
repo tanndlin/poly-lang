@@ -11,6 +11,7 @@ const BLUE: &str = "\x1b[1;34m";
 const BOLD: &str = "\x1b[1m";
 const RESET: &str = "\x1b[0m";
 
+#[derive(Clone)]
 pub struct Style {
     color: bool,
 }

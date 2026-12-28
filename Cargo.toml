@@ -7,7 +7,16 @@ edition = "2024"
 pedantic = "warn"
 
 [dependencies]
+bytemuck = { version = "1.25.2", optional = true }
 clap = { version = "4.6.7", features = ["derive"] }
 derive_more = { version = "2.1.1", features = ["display", "from"] }
 meshopt = "0.7.0"
+notify = { version = "9.0.1", optional = true }
+pollster = { version = "1.0.3", optional = true }
 rayon = "1.12.0"
+wgpu = { version = "31.0.1", optional = true }
+winit = { version = "0.30.13", optional = true }
+
+[features]
+# The `--preview` window. Off by default, since the GPU crates take a while to compile
+preview = ["dep:bytemuck", "dep:notify", "dep:pollster", "dep:wgpu", "dep:winit"]

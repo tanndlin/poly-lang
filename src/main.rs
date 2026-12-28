@@ -9,7 +9,7 @@ use std::{
 };
 
 use poly_lang::{
-    CompiledObject, Emit, compile,
+    CompiledObject, Emit, STACK_SIZE, compile_file,
     diagnostic::Style,
     generation::{march, sample, simplify},
     source_map::SourceMap,
@@ -23,6 +23,9 @@ struct CliArgs {
     /// Size of the mesh's grid cells. Smaller is more detailed, but slower
     #[arg(short, long, default_value_t = 0.25, value_parser = parse_cell_size)]
     cell_size: f32,
+    /// Show the shape in a window that updates when the file changes, instead of writing a mesh
+    #[arg(short, long)]
+    preview: bool,
 }
 
 fn parse_cell_size(s: &str) -> Result<f32, String> {
@@ -32,40 +35,49 @@ fn parse_cell_size(s: &str) -> Result<f32, String> {
     }
 }
 
-/// Enough for `MAX_CALL_DEPTH` calls, even when each one is deeply nested
-const STACK_SIZE: usize = 64 * 1024 * 1024;
-
 fn main() {
     let style = Style::new(stderr().is_terminal());
-    let result = thread::Builder::new()
-        .stack_size(STACK_SIZE)
-        .spawn(move || run(&style))
-        .expect("failed to spawn compiler thread")
-        .join()
-        .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
-
+    let args = CliArgs::parse();
+    let result = if args.preview {
+        preview(args.file, style)
+    } else {
+        build(args, style)
+    };
     if let Err(e) = result {
         eprintln!("{e}");
         std::process::exit(1);
     }
 }
 
-fn run(style: &Style) -> Result<(), String> {
-    let CliArgs {
-        file, cell_size, ..
-    } = CliArgs::parse();
+#[cfg(feature = "preview")]
+fn preview(file: String, style: Style) -> Result<(), String> {
+    poly_lang::preview::run(file.into(), style)
+}
+
+#[cfg(not(feature = "preview"))]
+#[allow(clippy::needless_pass_by_value)]
+fn preview(_: String, style: Style) -> Result<(), String> {
+    Err(style.message("this was built without the preview. Add `--features preview` to cargo"))
+}
+
+/// Runs [`run`] on a thread with a big enough stack
+fn build(args: CliArgs, style: Style) -> Result<(), String> {
+    thread::Builder::new()
+        .stack_size(STACK_SIZE)
+        .spawn(move || run(&args, &style))
+        .expect("failed to spawn compiler thread")
+        .join()
+        .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+}
+
+fn run(args: &CliArgs, style: &Style) -> Result<(), String> {
     let start = Instant::now();
 
-    let file_as_string = fs::read_to_string(&file)
-        .map_err(|e| style.message(format!("could not read {file}: {e}")))?;
-
-    let path: &Path = file.as_ref();
-    let mut sources = SourceMap::default();
-    let file_id = sources.add(path.to_path_buf(), file_as_string);
-    let objects = compile(file_id, &mut sources).map_err(|e| style.render(&e, &sources))?;
+    let path: &Path = args.file.as_ref();
+    let objects = compile_file(path, &mut SourceMap::default(), style)?;
 
     for object in &objects {
-        write_object(object, path, cell_size, style)?;
+        write_object(object, path, args.cell_size, style)?;
     }
 
     println!("Finished in {:.2?}", start.elapsed());

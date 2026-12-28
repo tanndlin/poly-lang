@@ -21,4 +21,9 @@ impl SourceMap {
     pub fn get(&self, file: u32) -> &SourceFile {
         &self.files[file as usize]
     }
+
+    #[must_use]
+    pub fn files(&self) -> &[SourceFile] {
+        &self.files
+    }
 }
