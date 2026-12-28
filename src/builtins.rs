@@ -1,5 +1,5 @@
 use crate::{
-    evaluation::{Cuboid, Primitive, Shape, Sphere, Value},
+    evaluation::{Cuboid, Cylinder, Primitive, Shape, Sphere, Value},
     generation::Vertex,
     type_check::{FunctionType, Type},
 };
@@ -30,6 +30,19 @@ pub const BUILTINS: &[Builtin] = &[
         call: |args| {
             let cuboid = Cuboid::new(number(args, 0), number(args, 1), number(args, 2));
             Value::Shape(Primitive::Cuboid(cuboid).into())
+        },
+    },
+    Builtin {
+        // TODO: Replace with a single `cylinder` function once shapes can be rotated
+        name: "cylinder_x",
+        args: &[Type::Number, Type::Number],
+        return_type: Type::Solid,
+        call: |args| {
+            let cylinder = Cylinder {
+                radius: number(args, 0),
+                length: number(args, 1),
+            };
+            Value::Shape(Primitive::Cylinder(cylinder).into())
         },
     },
     Builtin {

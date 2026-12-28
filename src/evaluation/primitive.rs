@@ -6,6 +6,7 @@ pub enum Primitive {
     /// A sphere around the origin with this radius
     Sphere(Sphere),
     Cuboid(Cuboid),
+    Cylinder(Cylinder),
 }
 
 impl Primitive {
@@ -13,6 +14,7 @@ impl Primitive {
         match self {
             Primitive::Sphere(s) => s.get_bounds(),
             Primitive::Cuboid(c) => c.get_bounds(),
+            Primitive::Cylinder(c) => c.get_bounds(),
         }
     }
 }
@@ -27,6 +29,27 @@ impl Sphere {
         Aabb {
             min: Vertex::one().scale(-self.radius),
             max: Vertex::one().scale(self.radius),
+        }
+    }
+}
+
+/// A cylinder around the origin, running along the x axis
+#[derive(Debug, Clone, PartialEq)]
+pub struct Cylinder {
+    pub radius: f32,
+    pub length: f32,
+}
+
+impl Cylinder {
+    pub fn get_bounds(&self) -> Aabb {
+        let half = Vertex {
+            x: self.length / 2.0,
+            y: self.radius,
+            z: self.radius,
+        };
+        Aabb {
+            min: half.scale(-1.0),
+            max: half,
         }
     }
 }

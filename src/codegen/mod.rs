@@ -10,7 +10,7 @@ pub use codegen_error::{CodegenError, CodegenErrorKind};
 pub use op::Op;
 pub use sdf_program::SDFProgram;
 
-use crate::evaluation::{Primitive, Shape, Sphere};
+use crate::evaluation::{Cylinder, Primitive, Shape, Sphere};
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Val(pub u32);
@@ -104,6 +104,30 @@ impl Primitive {
                 let s = builder.push(Op::Add(s, zz));
                 let len = builder.push(Op::Sqrt(s));
                 builder.sub_const(len, *radius)
+            }
+            Primitive::Cylinder(Cylinder { radius, length }) => {
+                // How far the point is outside the curved side, and outside the flat ends
+                let yy = builder.push(Op::Mul(y, y));
+                let zz = builder.push(Op::Mul(z, z));
+                let s = builder.push(Op::Add(yy, zz));
+                let from_axis = builder.push(Op::Sqrt(s));
+                let side = builder.sub_const(from_axis, *radius);
+                let abs = builder.push(Op::Abs(x));
+                let end = builder.sub_const(abs, length / 2.0);
+                let zero = builder.push(Op::Const(0.0f32.to_bits()));
+
+                // From here it's a 2D box, see the cuboid below
+                let [ss, ee] = [side, end].map(|q| {
+                    let q = builder.push(Op::Max(q, zero));
+                    builder.push(Op::Mul(q, q))
+                });
+                let s = builder.push(Op::Add(ss, ee));
+                let outside = builder.push(Op::Sqrt(s));
+
+                let m = builder.push(Op::Max(side, end));
+                let inside = builder.push(Op::Min(m, zero));
+
+                builder.push(Op::Add(outside, inside))
             }
             Primitive::Cuboid(cuboid) => {
                 // TODO: This is for an AABB. Will not work with rotation

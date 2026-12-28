@@ -5,7 +5,7 @@ mod shape;
 mod symbol_table;
 
 pub use evaluation_error::{EvaluationError, EvaluationErrorKind};
-pub use primitive::{Cuboid, Primitive, Sphere};
+pub use primitive::{Cuboid, Cylinder, Primitive, Sphere};
 pub use shape::Shape;
 
 use std::rc::Rc;
@@ -263,7 +263,8 @@ impl Expression {
 mod tests {
     use crate::{
         evaluation::{
-            Cuboid, EvaluationError, EvaluationErrorKind, Object, Primitive, Shape, Sphere, Value,
+            Cuboid, Cylinder, EvaluationError, EvaluationErrorKind, Object, Primitive, Shape,
+            Sphere, Value,
         },
         lex::lex,
         parse::parse,
@@ -334,6 +335,16 @@ mod tests {
         assert_eq!(
             compile("export box(1, 2.5, 3);"),
             Value::Shape(cuboid.clone())
+        );
+        assert_eq!(
+            compile("export cylinder_x(3, 6);"),
+            Value::Shape(
+                Primitive::Cylinder(Cylinder {
+                    radius: 3.0,
+                    length: 6.0
+                })
+                .into()
+            )
         );
     }
 

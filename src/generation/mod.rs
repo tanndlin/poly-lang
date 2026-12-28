@@ -233,7 +233,7 @@ mod tests {
     use super::*;
     use crate::{
         codegen,
-        evaluation::{Cuboid, Primitive, Shape, Sphere},
+        evaluation::{Cuboid, Cylinder, Primitive, Shape, Sphere},
     };
 
     fn sphere(radius: f32) -> Object {
@@ -349,6 +349,28 @@ mod tests {
 
         let object = march(&sample(&prog, 0.25));
         assert!(object.verts.is_empty() && object.faces.is_empty());
+    }
+
+    #[test]
+    fn cylinder_distances() {
+        let cylinder = Primitive::Cylinder(Cylinder {
+            radius: 2.0,
+            length: 10.0,
+        });
+        let Ok(prog) = codegen::generate(&cylinder.into());
+
+        assert_eq!(prog.bounds.to_string(), "(-5, -2, -2) to (5, 2, 2)");
+        for (point, expected) in [
+            ([0.0, 0.0, 0.0], -2.0), // center
+            ([4.5, 0.0, 0.0], -0.5), // inside, near an end
+            ([0.0, 1.2, 1.6], 0.0),  // on the curved side
+            ([0.0, 3.0, -4.0], 3.0), // outside the curved side
+            ([-7.0, 0.0, 0.0], 2.0), // outside an end
+            ([8.0, 3.6, 4.8], 5.0),  // outside a rim
+        ] {
+            let actual = eval_distance(&prog, point);
+            assert!((actual - expected).abs() < 1e-5, "{point:?}: {actual}");
+        }
     }
 
     #[test]
