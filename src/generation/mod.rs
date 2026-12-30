@@ -97,8 +97,8 @@ struct GridEdge {
 pub fn sample(prog: &SDFProgram, cell_size: f32) -> Grid {
     // Pad by a cell so that there are always points outside the shape
     let mut bounds = prog.bounds.clone();
-    bounds.min -= Vertex::one().scale(cell_size);
-    bounds.max += Vertex::one().scale(cell_size);
+    bounds.min -= Vertex::splat(cell_size);
+    bounds.max += Vertex::splat(cell_size);
 
     let nx = ((bounds.max.x - bounds.min.x) / cell_size).ceil() as usize + 1;
     let ny = ((bounds.max.y - bounds.min.y) / cell_size).ceil() as usize + 1;
@@ -423,7 +423,7 @@ mod tests {
         let sphere: Shape = Primitive::Sphere(Sphere { radius: 1.0 }).into();
         let moved = Shape::Translation {
             shape: Box::new(sphere.clone()),
-            offset: Vertex::one().scale(10.0),
+            offset: Vertex::splat(10.0),
         };
         let Ok(prog) = codegen::generate(&Shape::Intersection(Box::new(sphere), Box::new(moved)));
 

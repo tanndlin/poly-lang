@@ -79,7 +79,7 @@ impl Camera {
         let middle = (bounds.min + bounds.max).scale(0.5);
         let radius = radius(bounds);
         // Leaves some room, so that faces on the edge of the bounds aren't cut off
-        let padding = Vertex::one().scale(radius * 0.01);
+        let padding = Vertex::splat(radius * 0.01);
         let top = HALF_FOV.tan();
         let aspect = width as f32 / height as f32;
 

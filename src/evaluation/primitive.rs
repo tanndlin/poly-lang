@@ -27,8 +27,8 @@ pub struct Sphere {
 impl Sphere {
     pub fn get_bounds(&self) -> Aabb {
         Aabb {
-            min: Vertex::one().scale(-self.radius),
-            max: Vertex::one().scale(self.radius),
+            min: Vertex::splat(-self.radius),
+            max: Vertex::splat(self.radius),
         }
     }
 }

@@ -34,12 +34,13 @@ impl Vertex {
         Self::default()
     }
 
+    /// A vertex with every component set to `value`
     #[must_use]
-    pub fn one() -> Self {
+    pub fn splat(value: f32) -> Self {
         Self {
-            x: 1.0,
-            y: 1.0,
-            z: 1.0,
+            x: value,
+            y: value,
+            z: value,
         }
     }
 
